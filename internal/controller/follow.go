@@ -2,6 +2,7 @@ package controller
 
 import (
 	"community/internal/service"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -49,13 +50,23 @@ func (fc *FollowController) GetFollowings(c *gin.Context) {
 		return
 	}
 
-	users, err := fc.followService.GetFollowings(targetID)
+	page, size, offset, err := ParsePagination(c.Request.URL.Query())
 	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	users, total, err := fc.followService.GetFollowings(c.Request.Context(), targetID, size, offset)
+	if err != nil {
+		log.Printf("查询关注列表失败，user_id=%d：%v", targetID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"data": users,
+		"data":  users,
+		"page":  page,
+		"size":  size,
+		"total": total,
 	})
 }
 
@@ -65,12 +76,22 @@ func (fc *FollowController) GetFollowers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	users, err := fc.followService.GetFollowers(targetID)
+	page, size, offset, err := ParsePagination(c.Request.URL.Query())
 	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	users, total, err := fc.followService.GetFollowers(c.Request.Context(), targetID, size, offset)
+	if err != nil {
+		log.Printf("查询粉丝列表失败，user_id=%d：%v", targetID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"data": users,
+		"data":  users,
+		"page":  page,
+		"size":  size,
+		"total": total,
 	})
 }

@@ -3,7 +3,9 @@ package service
 import (
 	"community/internal/db"
 	"community/internal/model"
+	"context"
 	"errors"
+	"fmt"
 
 	"gorm.io/gorm"
 )
@@ -39,19 +41,32 @@ func (s *FollowService) ToggleFollow(followerID, followingID uint) (bool, error)
 	return false, err
 }
 
-// GetFollowings 获得关注列表
-func (s *FollowService) GetFollowings(userID uint) ([]model.User, error) {
-	var followings []model.User
-	err := db.DB.Table("users").Joins("INNER JOIN follows ON users.id = follows.following_id").Where("follows.follower_id = ?", userID).Find(&followings).Error
-	//主表是user表，因为我们要得到的是用户数据列表而不是关注信息列表，然后将followingID等于userID时的所有follows数据都拼接到这个ID对应的user数据后面，，如果一个userID对应多条关注数据，user表会纵向拉长，相同的用户信息不同的关注信息生成新数据
-	//虽然followerID等于目标数据的信息分布在该表各处，但是建立了联合索引，数据库会走B+数索引，先根据前缀定位，再在定位到的分支里按第二个字段（following_id）继续定位。
-	return followings, err
+// GetFollowings 获取用户关注的人。
+func (s *FollowService) GetFollowings(ctx context.Context, userID uint, limit, offset int) ([]model.User, int64, error) {
+	query := db.DB.WithContext(ctx).Table("users").
+		Joins("INNER JOIN follows ON users.id = follows.following_id").
+		Where("follows.follower_id = ?", userID)
+	return listFollowUsers(query, "follows.following_id ASC", limit, offset)
 }
 
-// GetFollowers 获取粉丝列表
-func (s *FollowService) GetFollowers(userID uint) ([]model.User, error) {
-	var followers []model.User
-	err := db.DB.Table("users").Joins("INNER JOIN follows ON users.id = follows.following_id").Where("follows.following_id = ?", userID).Find(&followers).Error
-	//这里没用上联合索引，但是表顺序是按照following来的
-	return followers, err
+// GetFollowers 获取关注该用户的人。
+func (s *FollowService) GetFollowers(ctx context.Context, userID uint, limit, offset int) ([]model.User, int64, error) {
+	query := db.DB.WithContext(ctx).Table("users").
+		Joins("INNER JOIN follows ON users.id = follows.follower_id").
+		Where("follows.following_id = ?", userID)
+	return listFollowUsers(query, "follows.follower_id ASC", limit, offset)
+}
+
+func listFollowUsers(query *gorm.DB, order string, limit, offset int) ([]model.User, int64, error) {
+	var total int64
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil { //Session(&gorm.Session{}) 会基于当前 query 克隆一份独立的查询状态
+		return nil, 0, fmt.Errorf("统计关注关系用户数失败：%w", err)
+	}
+
+	users := make([]model.User, 0)
+	if err := query.Select("users.id, users.username, users.created_at, users.updated_at").
+		Order(order).Limit(limit).Offset(offset).Find(&users).Error; err != nil {
+		return nil, 0, fmt.Errorf("查询关注关系用户列表失败：%w", err)
+	}
+	return users, total, nil
 }
