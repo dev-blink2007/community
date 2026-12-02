@@ -32,6 +32,7 @@ func (cc *CommentController) CreateComment(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数不合格:" + err.Error()})
+		return
 	}
 	content, err := ValidateText(req.Content, 2000, true)
 	if err != nil {

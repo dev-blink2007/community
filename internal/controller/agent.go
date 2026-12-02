@@ -26,6 +26,7 @@ func (ac *AgentController) Run(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数不合格:" + err.Error()})
+		return
 	}
 
 	question, err := ValidateText(req.Question, 2000, true)

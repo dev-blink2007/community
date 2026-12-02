@@ -1,0 +1,3167 @@
+﻿===== go.mod =====
+module community
+
+go 1.26.3
+
+require (
+	github.com/gin-gonic/gin v1.12.0
+	github.com/go-redis/redis/v8 v8.11.5
+	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/joho/godotenv v1.5.1
+	golang.org/x/crypto v0.53.0
+	gorm.io/driver/mysql v1.6.0
+	gorm.io/gorm v1.31.1
+)
+
+require (
+	filippo.io/edwards25519 v1.1.0 // indirect
+	github.com/alicebob/miniredis/v2 v2.41.0 // indirect
+	github.com/bytedance/gopkg v0.1.3 // indirect
+	github.com/bytedance/sonic v1.15.0 // indirect
+	github.com/bytedance/sonic/loader v0.5.0 // indirect
+	github.com/cespare/xxhash/v2 v2.1.2 // indirect
+	github.com/cloudwego/base64x v0.1.6 // indirect
+	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
+	github.com/gabriel-vasile/mimetype v1.4.12 // indirect
+	github.com/gin-contrib/sse v1.1.0 // indirect
+	github.com/go-playground/locales v0.14.1 // indirect
+	github.com/go-playground/universal-translator v0.18.1 // indirect
+	github.com/go-playground/validator/v10 v10.30.1 // indirect
+	github.com/go-sql-driver/mysql v1.8.1 // indirect
+	github.com/goccy/go-json v0.10.5 // indirect
+	github.com/goccy/go-yaml v1.19.2 // indirect
+	github.com/jinzhu/inflection v1.0.0 // indirect
+	github.com/jinzhu/now v1.1.5 // indirect
+	github.com/json-iterator/go v1.1.12 // indirect
+	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
+	github.com/leodido/go-urn v1.4.0 // indirect
+	github.com/mattn/go-isatty v0.0.20 // indirect
+	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
+	github.com/modern-go/reflect2 v1.0.2 // indirect
+	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
+	github.com/quic-go/qpack v0.6.0 // indirect
+	github.com/quic-go/quic-go v0.59.0 // indirect
+	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
+	github.com/ugorji/go/codec v1.3.1 // indirect
+	github.com/yuin/gopher-lua v1.1.1 // indirect
+	go.mongodb.org/mongo-driver/v2 v2.5.0 // indirect
+	golang.org/x/arch v0.22.0 // indirect
+	golang.org/x/net v0.55.0 // indirect
+	golang.org/x/sys v0.46.0 // indirect
+	golang.org/x/text v0.38.0 // indirect
+	google.golang.org/protobuf v1.36.10 // indirect
+)
+
+===== C:\Users\asus\desktop\community\cmd\agentdemo\main.go =====
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	baseURL := strings.TrimSpace(os.Getenv("AGENT_BASE_URL"))
+	if baseURL == "" {
+		baseURL = "http://127.0.0.1:8000"
+	}
+	baseURL = strings.TrimRight(baseURL, "/")
+
+	payload := map[string]string{
+		"question": "鎼滅储瀛欓鑾庣浉鍏冲笘瀛愶紝璇诲彇姝ｆ枃锛屾€荤粨鍏朵腑鎻愬埌鐨?021骞存垚缁┿€?,
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("缂栫爜璇锋眰澶辫触锛?w", err)
+	}
+
+	request, err := http.NewRequest(
+		http.MethodPost,
+		baseURL+"/agent/run",
+		bytes.NewReader(body),
+	)
+	if err != nil {
+		return fmt.Errorf("鍒涘缓璇锋眰澶辫触锛?w", err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{
+		Timeout: 3 * time.Minute,
+	}
+
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("璇锋眰 Agent 鏈嶅姟澶辫触锛?w", err)
+	}
+	defer response.Body.Close()
+
+	responseBody, err := io.ReadAll(response.Body)
+	if err != nil {
+		return fmt.Errorf("璇诲彇鍝嶅簲澶辫触锛?w", err)
+	}
+
+	fmt.Println("HTTP 鐘舵€佺爜锛?, response.StatusCode)
+	fmt.Println("鍝嶅簲鍐呭锛?, string(responseBody))
+
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf(
+			"Agent 鎺ュ彛杩斿洖 HTTP %d锛岃鏌ョ湅涓婇潰鐨勫搷搴斿唴瀹?,
+			response.StatusCode,
+		)
+	}
+
+	return nil
+}
+
+===== C:\Users\asus\desktop\community\cmd\bench\bench.go =====
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+func main() {
+	//鍙皟鍙傛暟
+	url := "http://localhost:8080/api/posts"
+	//璇锋眰鏁?
+	total := 1000
+	//骞跺彂鏁?
+	concurrency := 50
+
+	var wg sync.WaitGroup                   //璁℃椂鍣紝绛夊緟鎵€鏈夎姹傚畬鎴?
+	var success, fail int64                 //鍘熷瓙璁℃暟鍣紝璁板綍鎴愬姛/澶辫触鏁?
+	sem := make(chan struct{}, concurrency) //淇″彿閲忥紝鎺у埗骞跺彂鏁?
+
+	start := time.Now() //璁板綍寮€濮嬫椂闂?
+
+	for i := 0; i < total; i++ {
+		wg.Add(1)         //姣忓彂涓€涓姹傦紝璁℃暟鍣ㄥ姞涓€
+		sem <- struct{}{} //鍗犵敤涓€涓苟鍙戞Ы锛屽鏋滃姞婊′簡灏遍樆濉炵瓑寰?
+
+		go func() {
+			defer wg.Done()          //璇锋眰瀹屾垚鍚庯紝璁℃暟鍣ㄥ噺涓€
+			defer func() { <-sem }() //閲婃斁涓€涓苟鍙戞Ы
+
+			resp, err := http.Get(url) //鍙戦€乬et璇锋眰
+			if err != nil {
+				atomic.AddInt64(&fail, 1)
+				return
+			}
+			defer resp.Body.Close()
+			io.Copy(io.Discard, resp.Body) //璇诲彇骞朵涪寮冨搷搴斾綋锛堣妭鐪佸唴瀛橈級
+			if resp.StatusCode == 200 {
+				atomic.AddInt64(&success, 1)
+			} else {
+				atomic.AddInt64(&fail, 1)
+			}
+
+		}()
+	}
+	wg.Wait()                    //闃诲锛岀洿鍒版墍鏈夎姹傚畬鎴?
+	elapsed := time.Since(start) //璁＄畻鎬昏€楁椂
+
+	fmt.Println("========== 鍘嬫祴鎶ュ憡 ==========")
+	fmt.Printf("鎺ュ彛: %s\n", url)
+	fmt.Printf("鎬昏姹傛暟: %d\n", total)
+	fmt.Printf("骞跺彂鏁? %d\n", concurrency)
+	fmt.Printf("鎴愬姛: %d\n", success)
+	fmt.Printf("澶辫触: %d\n", fail)
+	fmt.Printf("鎬昏€楁椂: %v\n", elapsed)
+	fmt.Printf("QPS: %.2f\n", float64(total)/elapsed.Seconds())
+}
+
+===== C:\Users\asus\desktop\community\cmd\server\main.go =====
+package main
+
+import (
+	"community/internal/config"
+	"community/internal/controller"
+	"community/internal/db"
+	"community/internal/middleware"
+	"community/internal/redis"
+	"community/internal/service"
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+func main() {
+	f, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644) //鍒涘缓涓€涓棩蹇楁枃浠讹紝os.O_CREATE 濡傛灉鏂囦欢涓嶅瓨鍦紝灏卞垱寤哄畠锛宱s.O_WRONLY 浠モ€滃彧鍐欌€濇ā寮忔墦寮€锛堜笉鑳借锛夛紝os.O_APPEND 鍐欏叆鏃惰拷鍔犲埌鏂囦欢鏈熬锛屼笉瑕嗙洊宸叉湁鍐呭锛?644 鏂囦欢鏉冮檺锛圠inux 閲岋細鎵€鏈夎€呭彲璇诲啓锛屽叾浠栦汉鍙锛?	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
+	log.SetOutput(io.MultiWriter(os.Stdout, f)) //鎶婃棩蹇楁墦鍗板埌缁堢鍜屾棩蹇楁枃浠?	if err := config.LoadConfig(); err != nil {
+		log.Fatal("閰嶇疆鍔犺浇閿欒:", err)
+	}
+	//杩炴帴鏁版嵁搴?	if err := db.InitDB(); err != nil {
+		log.Fatal("鏁版嵁搴撳垵濮嬪寲澶辫触:", err)
+	}
+	if err := db.AutoMigrate(); err != nil { //AutoMigrate()鏄疓ORM鑷甫瀵圭殑涓€涓嚱鏁帮紝鑷姩鎶婂弬鏁伴噷闈㈢殑鎸囬拡鎵€鎸囩粨鏋勪綋寤烘垚鏁版嵁搴撳搴旂殑琛紙鍙涓嶅垹锛夛紝鐢变簬鏁版嵁搴撹繛鎺ュ璞?gorm.DB鏄湪db鍖呴噷闈㈠畾涔夌殑锛屾墍浠ョ敤db鍖呮潵璋冪敤姝ゅ嚱鏁?		log.Fatal("鑷姩杩佺Щ澶辫触", err)
+	}
+
+	//杩炴帴redis
+	if err := redis.InitRedis(); err != nil {
+		log.Fatal("Redis鍒濆鍖栧け璐?, err)
+	}
+
+	r := gin.Default()
+	agentController := controller.AgentController{}
+	userController := controller.UserController{}
+	postController := controller.PostController{}
+	commentController := controller.CommentController{}
+	likeController := controller.LikeController{}
+	followController := controller.FollowController{}
+	feedController := controller.FeedController{}
+	hotController := controller.HotController{}
+	//鍏紑璺敱锛堜笉闇€瑕佺櫥闄嗭級
+	r.POST("/api/register", userController.Register)
+	r.POST("/api/login", userController.Login) //get鐨勬湰璐ㄦ槸鍚戞湇鍔″櫒鑾峰彇淇℃伅锛岃€宲ost鏄彁浜や俊鎭紝鍙兘浼氭敼鍙樻湇鍔″櫒鐘舵€侊紝 鑰岀櫥闄嗕細鎻愪氦瀵嗙爜锛岃繕浼氱敓鎴愭柊token锛屾墍浠ユ槸post
+	r.GET("/api/posts", postController.GetPostList)
+	r.GET("/api/post/:id", postController.GetPostDetail)
+	r.GET("/api/posts/:post_id/comments", commentController.GetComments)
+	r.GET("/api/posts/:post_id/like-status", middleware.OptionalAuthMiddleware(), likeController.GetLikeStatus)
+	r.GET("/api/posts/:post_id/like-count", likeController.GetLikeCount)
+	r.GET("/api/posts/hot", hotController.GetHot)
+
+	//闇€瑕佺櫥闄嗙殑璺敱
+	authorized := r.Group("api")                //杩欎釜鍒嗙粍涓嬬殑鎵€鏈夎矾鐢憋紝URL 閮戒互 /api 寮€澶?閬垮厤閲嶅鍐?	authorized.Use(middleware.AuthMiddleware()) //缁欒繖涓垎缁勬寕涓婁腑闂翠欢
+	{
+		//鍚庣画闇€瑕佺殑鐧婚檰鎺ュ彛閮藉湪杩欓噷
+		authorized.POST("/posts", postController.CreatePost)
+		authorized.POST("/comments", commentController.CreateComment)
+		authorized.POST("/posts/:post_id/like", likeController.ToggleLike)
+		authorized.GET("/users/:user_id/followings", followController.GetFollowings)
+		authorized.GET("/users/:user_id/followers", followController.GetFollowers)
+		authorized.POST("/users/:user_id/follow", followController.ToggleFollow)
+		authorized.GET("/feed", feedController.GetFeed)
+		authorized.GET("/posts/:post_id/ai-summary", postController.GetAISummary) //鐢╝i鐢熸垚甯栧瓙鎽樿鐨勬帴鍙ｈ鐧婚檰鏄洜涓烘秷鑰梩oken瑕佽姳閽憋紝閬垮厤琚汉闅忔剰鍤毌
+		authorized.POST("/agent/run", agentController.Run)
+		authorized.GET("/test", func(c *gin.Context) {
+			userID, _ := c.Get("user_id")
+			c.JSON(http.StatusOK, gin.H{
+				"message": "璁よ瘉鎴愬姛",
+				"user_id": userID,
+			}) //杩欐杩斿洖json鏄湪get璇锋眰閲岀殑锛岃€岀櫥闄嗗拰娉ㄥ唽杩斿洖鐨刯son鍐欏湪controller閲?		})
+
+	}
+
+	//瀹氭椂鍚屾锛氬皢鐐硅禐鏁颁粠Redis鍚屾鍒癿ysql
+	likeService := &service.LikeService{}
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			ctx := context.Background()
+			if err := likeService.SyncLikeCountToMySQL(ctx); err != nil {
+				log.Println("鐐硅禐鍚屾澶辫触", err)
+			}
+		}
+	}()
+
+	//娣诲姞鍚庡彴goroutinue瀹氭湡鍒锋柊鐑
+	go func() { //鍖垮悕鍑芥暟
+		hotService := service.HotService{}
+		ticker := time.NewTicker(10 * time.Minute) //time.NewTicker(10 * time.Minute):鍒涘缓涓€涓畾鏃跺櫒锛屾瘡 10 鍒嗛挓鍙戜竴涓俊鍙?ticker:瀹氭椂鍣ㄥ璞★紝瀹冪殑 C 閫氶亾浼氭瘡闅?10 鍒嗛挓鏀跺埌涓€涓俊鍙?		defer ticker.Stop()                        //鍋滄瀹氭椂鍣紝閲婃斁璧勬簮锛屽綋鍑芥暟缁撴潫鏃舵墽琛?		for range ticker.C {                       //for range ticker.C	姣忓綋瀹氭椂鍣ㄥ彂淇″彿鏃讹紝寰幆浣撴墽琛屼竴娆?			ctx := context.Background() //鍒涘缓涓€涓┖鐧界殑鈥滄帶鍒堕潰鏉库€濓紝鐩墠娌℃湁瓒呮椂鎺у埗锛屼絾淇濈暀浜嗗皢鏉ユ墿灞曠殑鑳藉姏銆?			if err := hotService.RefreshHot(ctx); err != nil {
+				log.Println("鍒锋柊鐑澶辫触:", err)
+			} else {
+				log.Println("鐑鍒锋柊鎴愬姛")
+			}
+		}
+	}()
+
+	r.GET("/ping", func(c *gin.Context) { //*gin.Context灏佽浜嗗鐞嗕竴涓猦ttp璇锋眰闇€瑕佺殑涓€鍒囷紝鏄竴涓粨鏋勪綋锛屽寘鍚簡鍚勭璺緞鍙傛暟鐨勫瓧娈靛拰寰堝绉嶆柟娉?		c.JSON(200, gin.H{"message": "pong"}) //c.JSON鏄?gin.Context鐨勪竴涓柟娉曪紝鍚戝鎴风杩斿洖鍐呭
+	})
+	addr := fmt.Sprintf(":%s", config.Cfg.AppPort) //鐢╯printf鏄负浜嗛槻姝?080鍓嶉潰鏈夌┖鏍硷紝闇€瑕佺殑鏄?8080
+	r.Run(addr)                                    //鐩戝惉鎵€鏈夌綉鍗＄殑8080绔彛锛屽叾浠栫數鑴戝彲浠ラ€氳繃鎴戠殑 IP 鍦板潃璁块棶鎴戠殑鏈嶅姟锛屾瘮濡傜數鑴戠殑 IP 鏄?192.168.1.100锛屾墜鏈鸿繛鍚屼竴涓?Wi-Fi銆傛湰鏈鸿闂?http://localhost:8080/ping 鎵嬫満璁块棶 http://192.168.1.100:8080/ping
+
+}
+
+===== C:\Users\asus\desktop\community\internal\config\config.go =====
+package config
+
+import (
+	"fmt"
+	"log"
+	"os" //璇诲彇绯荤粺鐜閲岀殑鐜鍙橀噺.涔熷氨鏄彧鑳借宸茬粡瀛樺湪鐨勭幆澧冨彉閲?
+	"strings"
+
+	//"stronv"//瀵瑰瓧绗︿覆杩涜鎿嶄綔
+
+	"github.com/joho/godotenv" //浠?env鏂囦欢涓鍙栬嚜宸卞啓鐨勯厤缃紝鐒跺悗灏嗗唴瀹规惉杩愬埌绯荤粺鐜鍙橀噺閲岋紝涔熷氨鏄痮s鑳借鐨勭幆澧冨彉閲忛噷锛屽瘑鐮佽繖浜涗笉浼氳浼犲埌git涓婏紝瀹炵幇閰嶇疆涓庝唬鐮佸垎绂?
+)
+
+type AppConfig struct {
+	AppPort        string
+	DBHost         string
+	DBPort         string
+	DBUser         string
+	DBPassword     string
+	DBName         string
+	RedisAddr      string
+	RedisPassword  string
+	JWTSecret      string
+	DeepSeekAPIKey string
+}
+
+var Cfg *AppConfig //鎸囧悜AppConfig缁撴瀯浣撶殑鎸囬拡
+
+func LoadConfig() error {
+	err := godotenv.Load()
+	if err != nil {
+		log.Println("鏈壘鍒?env鏂囦欢,灏嗕娇鐢ㄧ郴缁熺幆澧冨彉閲?) //寮€鍙戦樁娈垫殏鏃跺皢鎶ラ敊鏃ュ織鎵撳嵃鍒扮粓绔紝绛夊埌鏈€鍚庨」鐩揩缁撴潫鎵撶（鐨勬椂鍊欏啀鍔犲埌鏃ュ織鏂囦欢涓幓
+	}
+	secret, err := mustgetEnv("JWT_SECRET")
+	if err != nil {
+		return err
+	}
+	Cfg = &AppConfig{
+		AppPort:        getEnv("APP_PORT", "8080"),
+		DBHost:         getEnv("DB_HOST", "127.0.0.1"),
+		DBPort:         getEnv("DB_PORT", "3306"),
+		DBUser:         getEnv("DB_USER", "root"),
+		DBPassword:     getEnv("DB_PASSWORD", ""),
+		DBName:         getEnv("DB_NAME", "community"),
+		RedisAddr:      getEnv("REDIS_ADDR", "127.0.0.1:6379"),
+		RedisPassword:  getEnv("REDIS_PASSWORD", ""),
+		JWTSecret:      secret,
+		DeepSeekAPIKey: getEnv("DEEPSEEK_API_KEY", ""),
+	}
+	return nil
+}
+func getEnv(key, defaultVaiue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultVaiue
+}
+func mustgetEnv(key string) (string, error) {
+	value, ok := os.LookupEnv(key)
+	if !ok {
+		return "", fmt.Errorf("閰嶇疆%s鏈缃?, key)
+	}
+	if strings.TrimSpace(value) == "" {
+		return "", fmt.Errorf("閰嶇疆%s涓嶅簲璇ヤ负绌?, key)
+	}
+	if key == "JWT_SECRET" && strings.TrimSpace(value) == "default-secret" {
+		return "", fmt.Errorf("閰嶇疆%s涓嶅簲璇ヤ负榛樿鍊?, key)
+	}
+	return value, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\config\config_test.go =====
+package config
+
+import (
+	"os"
+	"testing"
+)
+
+func TestLoadConfigJWTSecret(t *testing.T) {
+	// 浣跨敤绌轰复鏃剁洰褰曪紝闃叉鐪熷疄 .env 骞叉壈娴嬭瘯銆?
+	// t.Chdir 浼氬湪娴嬭瘯缁撴潫鍚庢仮澶嶇洰褰曪紱浣犵殑 Go 1.26.3 鏀寔銆?
+	t.Chdir(t.TempDir())
+
+	// 淇敼鐜鍙橀噺鍜屽叏灞€閰嶇疆鐨勬祴璇曪紝涓嶄娇鐢?t.Parallel()銆?
+	tests := []struct {
+		name    string
+		value   string
+		unset   bool
+		wantErr bool
+	}{
+		{"valid", "unit-test-only-key-0123456789abcdef", false, false},
+		{"missing", "", true, true},
+		{"empty", "", false, true},
+		{"whitespace", " \t\n ", false, true},
+		{"public_default", "default-secret", false, true},
+		{"padded_public_default", "  default-secret  ", false, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Setenv 鑷姩鐧昏鎭㈠鎿嶄綔銆?
+			t.Setenv("JWT_SECRET", tt.value)
+
+			// 鍖哄垎鈥滃彉閲忕己澶扁€濆拰鈥滃彉閲忓瓨鍦ㄤ絾涓虹┖鈥濄€?
+			if tt.unset {
+				if err := os.Unsetenv("JWT_SECRET"); err != nil {
+					t.Fatalf("鍑嗗缂哄け閰嶇疆鍦烘櫙澶辫触锛?v", err)
+				}
+			}
+
+			oldConfig := Cfg
+			previous := &AppConfig{
+				JWTSecret: "previous-test-config-0123456789abcdef",
+			}
+			Cfg = previous
+			t.Cleanup(func() {
+				Cfg = oldConfig
+			})
+
+			err := LoadConfig()
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("姝ら厤缃簲琚嫆缁濓紝浣?LoadConfig 杩斿洖 nil")
+				}
+				if Cfg != previous {
+					t.Error("鏍￠獙澶辫触鍚庝笉搴旇鐩栧師鏉ョ殑鍏ㄥ眬 Cfg")
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("鍚堟硶閰嶇疆搴斿姞杞芥垚鍔燂紝瀹為檯閿欒锛?v", err)
+			}
+			if Cfg == nil {
+				t.Fatal("鍔犺浇鎴愬姛鍚?Cfg 涓嶅簲涓?nil")
+			}
+			if Cfg.JWTSecret != tt.value {
+				t.Error("鍔犺浇鎴愬姛鍚?JWTSecret 涓庝紶鍏ラ厤缃笉涓€鑷?)
+			}
+		})
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\agent.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"context"
+	"errors"
+	"log"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type AgentController struct {
+	agentService service.AgentService
+}
+
+func (ac *AgentController) Run(c *gin.Context) {
+	var req struct {
+		Question string `json:"question" binding:"required"`
+	}
+
+	var sizeErr *http.MaxBytesError
+	if err := BindJSONLimited(c, &req); err != nil {
+		if errors.As(err, &sizeErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "璇锋眰浣撻暱搴﹁秴杩囬檺鍒?" + err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鍙傛暟涓嶅悎鏍?" + err.Error()})
+	}
+
+	question, err := ValidateText(req.Question, 2000, true)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "question:" + err.Error()})
+		return
+	}
+
+	body, statusCode, err := ac.agentService.Run(
+		c.Request.Context(),
+		question,
+	)
+	if err != nil {
+		log.Printf("璋冪敤 Agent 澶辫触锛?v", err)
+
+		// 璇锋眰宸茶鍙栨秷鏃讹紝缁撴潫澶勭悊銆?
+		if c.Request.Context().Err() != nil {
+			return
+		}
+
+		status := http.StatusBadGateway
+		message := "Agent 鏈嶅姟璇锋眰澶辫触"
+
+		if errors.Is(err, context.DeadlineExceeded) {
+			status = http.StatusGatewayTimeout
+			message = "绛夊緟 Agent 鍝嶅簲瓒呮椂"
+		}
+
+		c.JSON(status, gin.H{"error": message})
+		return
+	}
+
+	// body 宸茬粡鏄?JSON 瀛楄妭锛岀洿鎺ヤ綔涓哄搷搴旀鏂囪繑鍥炪€?
+	c.Data(statusCode, "application/json; charset=utf-8", body)
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\comment.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type CommentController struct {
+	commentService service.CommentService
+}
+
+// CreateComment 鍙戝竷璇勮
+func (cc *CommentController) CreateComment(c *gin.Context) {
+	userIDVal, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "鏈璇?})
+		return
+	}
+	userID := userIDVal.(uint)
+
+	var req struct {
+		PostID  uint   `json:"post_id" binding:"required"`
+		Content string `json:"content" binding:"required,min=1"`
+	}
+	var sizeErr *http.MaxBytesError
+	if err := BindJSONLimited(c, &req); err != nil {
+		if errors.As(err, &sizeErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "璇锋眰浣撻暱搴﹁秴杩囬檺鍒?" + err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鍙傛暟涓嶅悎鏍?" + err.Error()})
+	}
+	content, err := ValidateText(req.Content, 2000, true)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "璇勮:" + err.Error()})
+		return
+	}
+	comment, err := cc.commentService.CreateComment(userID, req.PostID, content)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "璇勮鎴愬姛",
+		"comment": comment,
+	})
+}
+
+// GetComments 鑾峰彇甯栧瓙鐨勮瘎璁哄垪琛?
+func (cc *CommentController) GetComments(c *gin.Context) {
+	postID, err := ParsePositiveID(c.Param("post_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	comments, err := cc.commentService.GetCommentsByPostID(postID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鑾峰彇璇勮鍒楄〃澶辫触"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": comments,
+	})
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\feed.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type FeedController struct {
+	feedService service.FeedService
+}
+
+func (fc *FeedController) GetFeed(c *gin.Context) {
+	userIDVal, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "鏈璇?})
+		return
+	}
+	userID := userIDVal.(uint)
+
+	page, size, _, err := ParsePagination(c.Request.URL.Query())
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	posts, total, err := fc.feedService.GetFeedWithCache(c.Request.Context(), userID, page, size)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鑾峰彇Feed澶辫触"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"data":  posts,
+		"total": total,
+		"page":  page,
+		"size":  size,
+	})
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\follow.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"log"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type FollowController struct {
+	followService service.FollowService
+}
+
+// ToggleFollow 鍏虫敞/鍙栨秷鍏虫敞
+func (fc *FollowController) ToggleFollow(c *gin.Context) {
+	userIDVal, exists := c.Get("user_id")
+	if !exists { //闃插尽鎬х紪绋嬶紝闃叉涓棿浠跺穿婧冨鑷寸敤鎴锋湭鐧婚檰灏辫繘鏉ヤ簡锛岄闃叉帴涓嬫潵鐨勭被鍨嬫柇瑷€panic
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "鏈璇?})
+		return
+	}
+	userID := userIDVal.(uint)
+
+	targetID, err := ParsePositiveID(c.Param("user_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	followed, err := fc.followService.ToggleFollow(userID, targetID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	msg := "鍏虫敞鎴愬姛"
+	if !followed {
+		msg = "鍙栨秷鍏虫敞鎴愬姛"
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"message":  msg,
+		"followed": followed,
+	})
+}
+
+func (fc *FollowController) GetFollowings(c *gin.Context) {
+	targetID, err := ParsePositiveID(c.Param("user_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	page, size, offset, err := ParsePagination(c.Request.URL.Query())
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	users, total, err := fc.followService.GetFollowings(c.Request.Context(), targetID, size, offset)
+	if err != nil {
+		log.Printf("鏌ヨ鍏虫敞鍒楄〃澶辫触锛寀ser_id=%d锛?v", targetID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鏌ヨ澶辫触"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"data":  users,
+		"page":  page,
+		"size":  size,
+		"total": total,
+	})
+}
+
+func (fc *FollowController) GetFollowers(c *gin.Context) {
+	targetID, err := ParsePositiveID(c.Param("user_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	page, size, offset, err := ParsePagination(c.Request.URL.Query())
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	users, total, err := fc.followService.GetFollowers(c.Request.Context(), targetID, size, offset)
+	if err != nil {
+		log.Printf("鏌ヨ绮変笣鍒楄〃澶辫触锛寀ser_id=%d锛?v", targetID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鏌ヨ澶辫触"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"data":  users,
+		"page":  page,
+		"size":  size,
+		"total": total,
+	})
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\hot.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+)
+
+type HotController struct {
+	hotService service.HotService
+}
+
+// GetHot 鎷夊彇鐑
+func (hc *HotController) GetHot(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	posts, err := hc.hotService.GetHotPost(c.Request.Context(), limit) //c.Request鏄竴涓狧TTP鏍囧噯璇锋眰浣擄紝c.Request.Context()灏辨槸浠庤姹備綋涓彇鍑?context.Context
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鑾峰彇鐑澶辫触"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":  posts,
+		"total": len(posts),
+	})
+}
+
+// RefreshHot 鎵嬪姩鍒锋柊鐑
+func (hc *HotController) RefreshHot(c *gin.Context) {
+	err := hc.hotService.RefreshHot(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "澶辫触"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "鍒锋柊鎴愬姛"})
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\like.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type LikeController struct {
+	likeService service.LikeService
+}
+
+// ToggleLike 鐐硅禐/鍙栨秷鐐硅禐
+func (lc *LikeController) ToggleLike(c *gin.Context) {
+	userIDval, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "鏈璇?})
+		return
+	}
+	userID := userIDval.(uint)
+
+	postID, err := ParsePositiveID(c.Param("post_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	liked, err := lc.likeService.ToggleLike(c.Request.Context(), userID, postID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鏃犳晥鐨勫笘瀛怚D"})
+		return
+	}
+
+	message := "鐐硅禐鎴愬姛"
+	if !liked {
+		message = "鍙栨秷鐐硅禐鎴愬姛"
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": message,
+		"liked":   liked,
+	})
+}
+
+// GetLikeStatus 鑾峰彇鐐硅禐鐘舵€?func (lc *LikeController) GetLikeStatus(c *gin.Context) {
+	postID, err := ParsePositiveID(c.Param("post_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	//涓嶇櫥褰曞垯榛樿鏈偣璧?	userIDVal, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusOK, gin.H{"liked": false})
+		return
+	}
+	userID := userIDVal.(uint)
+
+	liked, err := lc.likeService.GetLikeStatus(userID, postID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鏌ヨ澶辫触"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"liked": liked})
+}
+
+// GetLikeCount 鑾峰彇鐐硅禐鎬绘暟
+func (lc *LikeController) GetLikeCount(c *gin.Context) {
+	postID, err := ParsePositiveID(c.Param("post_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	count, err := lc.likeService.GetLikeCountWithCache(c.Request.Context(), postID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鏌ヨ澶辫触"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"count": count})
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\params.go =====
+package controller
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+)
+
+func ParsePositiveID(param string) (uint, error) {
+	ans, err := strconv.ParseUint(param, 10, 32)
+	if err != nil {
+		return 0, fmt.Errorf("鍦板潃鍙傛暟涓嶅悎娉?%s", err)
+	}
+	if ans <= 0 {
+		return 0, fmt.Errorf("鍦板潃鍙傛暟搴旇涓烘鏁存暟")
+	}
+	return uint(ans), nil
+}
+
+func ParsePagination(query url.Values) (page, size, offset int, err error) {
+	if !query.Has("size") {
+		size = 10
+	} else {
+		size, err = strconv.Atoi(query.Get("size"))
+		if err != nil {
+			return 0, 0, 0, fmt.Errorf("size鍙傛暟涓嶅悎娉?%s", err)
+		}
+		if size <= 0 || size > 50 {
+			return 0, 0, 0, fmt.Errorf("size 鍙傛暟蹇呴』鍦?1锝?0 涔嬮棿")
+		}
+	}
+	if !query.Has("page") {
+		page = 1
+	} else {
+		page, err = strconv.Atoi(query.Get("page"))
+		if err != nil {
+			return 0, 0, 0, fmt.Errorf("page鍙傛暟涓嶅悎娉?%s", err)
+		}
+		if page <= 0 {
+			return 0, 0, 0, fmt.Errorf("page鍙傛暟搴斾负姝ｆ暣鏁?)
+		}
+		if page-1 > 100000/size {
+			return 0, 0, 0, fmt.Errorf("page鍙傛暟杩囧ぇ,瓒呭嚭璇诲彇鑼冨洿")
+		}
+	}
+	offset = (page - 1) * size
+	return page, size, offset, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\params_test.go =====
+package controller
+
+import (
+	"net/url"
+	"testing"
+)
+
+func TestParsePagination(t *testing.T) {
+	tests := []struct {
+		name       string
+		query      url.Values
+		wantPage   int
+		wantSize   int
+		wantOffset int
+		wantErr    bool
+	}{
+		{
+			name: "姝ｅ父绗簩椤?,
+			query: url.Values{
+				"page": []string{"2"},
+				"size": []string{"5"},
+			},
+			wantPage:   2,
+			wantSize:   5,
+			wantOffset: 5,
+			wantErr:    false,
+		},
+		{
+			name:       "缂虹渷浣跨敤榛樿鍊?,
+			query:      url.Values{},
+			wantPage:   1,
+			wantSize:   10,
+			wantOffset: 0,
+			wantErr:    false,
+		},
+		{
+			name: "椤电爜涓嶆槸鏁板瓧",
+			query: url.Values{
+				"page": []string{"abc"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "鏄惧紡浼犲叆绌洪〉鐮?,
+			query: url.Values{
+				"page": []string{""},
+			},
+			wantErr: true,
+		},
+		{
+			name: "page涓嶈秴杩囨渶澶у€?,
+			query: url.Values{
+				"page": []string{"2001"},
+				"size": []string{"50"},
+			},
+			wantPage:   2001,
+			wantSize:   50,
+			wantOffset: 100000,
+			wantErr:    false,
+		},
+		{
+			name: "page瓒呰繃鏈€澶у€?,
+			query: url.Values{
+				"page": []string{"2002"},
+				"size": []string{"50"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "椤电爜涓虹┖",
+			query: url.Values{
+				"page": []string{""},
+			},
+			wantErr: true,
+		},
+	}
+
+	// 绗笁姝ワ細閫愭潯鍙栧嚭鐢ㄤ緥锛屾墽琛岀浉鍚岀殑妫€鏌ラ€昏緫銆?
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			page, size, offset, err := ParsePagination(tt.query)
+
+			if tt.wantErr {
+				// 杩欎釜鐢ㄤ緥搴旇澶辫触銆?
+				if err == nil {
+					t.Fatal("棰勬湡杩斿洖閿欒锛屽疄闄呮病鏈夐敊璇?)
+				}
+				return
+			}
+
+			// 杩欎釜鐢ㄤ緥搴旇鎴愬姛銆?
+			if err != nil {
+				t.Fatalf("棰勬湡鎴愬姛锛屽疄闄呴敊璇細%v", err)
+			}
+
+			if page != tt.wantPage {
+				t.Errorf("page锛氭湡鏈?%d锛屽疄闄?%d", tt.wantPage, page)
+			}
+
+			if size != tt.wantSize {
+				t.Errorf("size锛氭湡鏈?%d锛屽疄闄?%d", tt.wantSize, size)
+			}
+
+			if offset != tt.wantOffset {
+				t.Errorf(
+					"offset锛氭湡鏈?%d锛屽疄闄?%d",
+					tt.wantOffset,
+					offset,
+				)
+			}
+		})
+	}
+}
+
+func TestParsePositiveID(t *testing.T) {
+	tests := []struct {
+		name    string
+		param   string
+		wantid  int
+		wantErr bool
+	}{
+		{
+			name:    "瓒呭嚭int鑼冨洿",
+			param:   "4294967296",
+			wantErr: true,
+		},
+		{
+			name:    "涓嶆槸姝ｆ暣鏁?,
+			param:   "abc",
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, err := ParsePositiveID(tt.param)
+
+			if tt.wantErr {
+				// 杩欎釜鐢ㄤ緥搴旇澶辫触銆?
+				if err == nil {
+					t.Fatal("棰勬湡杩斿洖閿欒锛屽疄闄呮病鏈夐敊璇?)
+				}
+				return
+			}
+
+			// 杩欎釜鐢ㄤ緥搴旇鎴愬姛銆?
+			if err != nil {
+				t.Fatalf("棰勬湡鎴愬姛锛屽疄闄呴敊璇細%v", err)
+			}
+
+			if id != uint(tt.wantid) {
+				t.Errorf("id锛氭湡鏈?%d锛屽疄闄?%d", tt.wantid, id)
+			}
+		})
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\post.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"fmt"
+	"net/http"
+
+	"context"
+	"errors"
+	"log"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+type PostController struct {
+	postService service.PostService
+}
+
+// CreatePost 鍙戝竷甯栧瓙锛堥渶瑕佺櫥闄嗭級
+func (pc *PostController) CreatePost(c *gin.Context) {
+	userIDVal, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "鏈璇?})
+		return
+	}
+
+	userID := userIDVal.(uint) //鎶婃帴鍙ｇ被鍨嬭浆鎹㈡垚uint
+
+	var req struct {
+		Title   string `json:"title" binding:"required"`
+		Content string `json:"content" binding:"required"`
+	}
+	var sizeErr *http.MaxBytesError
+	if err := BindJSONLimited(c, &req); err != nil {
+		if errors.As(err, &sizeErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "璇锋眰浣撻暱搴﹁秴杩囬檺鍒?" + err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鍙傛暟涓嶅悎鏍?" + err.Error()})
+	}
+	title, err := ValidateText(req.Title, 200, true)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鏍囬:" + err.Error()})
+		return
+	}
+	content, err := ValidateText(req.Content, 20000, true)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "姝ｆ枃:" + err.Error()})
+		return
+	}
+
+	post, err := pc.postService.CreatePost(userID, title, content)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "鍙戝竷鎴愬姛",
+		"post":    post,
+	})
+}
+
+// GetPostList 鑾峰彇甯栧瓙鍒楄〃锛堝垎椤碉級
+func (pc *PostController) GetPostList(c *gin.Context) {
+	keyword, err := ValidateText(c.Query("keyword"), 200, false)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鍏抽敭璇?" + err.Error()})
+		return
+	}
+	//鑾峰彇鍒嗛〉鍙傛暟
+	page, size, _, err := ParsePagination(c.Request.URL.Query())
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	posts, total, err := pc.postService.GetPostList(page, size, keyword)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鑾峰彇甯栧瓙鍒楄〃澶辫触"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":  posts,
+		"total": total,
+		"page":  page,
+		"size":  size,
+	})
+}
+
+// GetPostDetail 鑾峰彇甯栧瓙璇︽儏
+func (pc *PostController) GetPostDetail(c *gin.Context) {
+	id, err := ParsePositiveID(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	post, err := pc.postService.GetPostByIDWithLock(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, service.ErrPostNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "甯栧瓙涓嶅瓨鍦?,
+			})
+			return
+		}
+
+		log.Printf("鏌ヨ甯栧瓙澶辫触锛宲ost_id=%d锛岄敊璇細%v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "鏌ヨ甯栧瓙澶辫触",
+		})
+		return
+	} //鎶婂笘瀛愪笉瀛樺湪鍜屾煡璇㈠け璐ョ殑閿欒鍒嗗紑
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": post,
+	})
+}
+
+// GetAISummary AI鐢熸垚甯栧瓙鎽樿
+func (pc *PostController) GetAISummary(c *gin.Context) {
+	//鑾峰彇甯栧瓙ID
+	id, err := ParsePositiveID(c.Param("post_id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	post, err := pc.postService.GetPostByIDWithLock(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+	prompt := fmt.Sprintf("鏍囬锛?s 鍐呭锛?%s", post.Title, post.Content)
+	var (
+		ctx    context.Context
+		cancel context.CancelFunc
+	)
+	timeout, _ := time.ParseDuration("30s")
+	ctx, cancel = context.WithTimeout(c.Request.Context(), timeout)
+	defer cancel()
+	content, token, err := service.CallDeepSeekAPI(ctx, prompt, uint(id))
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"content": content,
+		"token":   token,
+	})
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\request.go =====
+package controller
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+)
+
+const maxBodyBytes int64 = 1 << 20
+
+func BindJSONLimited(c *gin.Context, req any) error {
+	limited := http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
+	defer limited.Close()
+	data, err := io.ReadAll(limited)
+	if err != nil {
+		return err
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(data))
+	return c.ShouldBindJSON(req)
+}
+func ValidateText(content string, limitsize int, required bool) (string, error) {
+	content = strings.TrimSpace(content)
+	if required == true && content == "" {
+		return "", fmt.Errorf("鍐呭涓嶅簲璇ヤ负绌?)
+	}
+	contentlen := utf8.RuneCountInString(content)
+	if contentlen > limitsize {
+		return "", fmt.Errorf("鍐呭澶у皬瓒呰繃闄愬埗,搴斿皬浜?d涓瓧绗?, limitsize)
+	}
+	return content, nil
+}
+func ValidatePassword(password string) (string, error) {
+	password = strings.TrimSpace(password)
+	if utf8.RuneCountInString(password) < 6 {
+		return "", fmt.Errorf("瀵嗙爜鑷冲皯闇€瑕?涓瓧绗?)
+	}
+
+	if len(password) > 72 {
+		return "", fmt.Errorf("瀵嗙爜鏈€澶氬厑璁?2涓瓧绗?)
+	}
+	return password, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\request_test.go =====
+package controller
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestValidatePassword(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		wantErr bool
+	}{
+		{"绌哄瘑鐮?, "", true},
+		{"涓嶈冻6瀛楃", strings.Repeat("a", 5), true},
+		{"鎭板ソ6瀛楃", strings.Repeat("a", 6), false},
+		{"鎭板ソ72瀛楄妭", strings.Repeat("a", 72), false},
+		{"瓒呰繃72瀛楄妭", strings.Repeat("a", 73), true},
+		{"涓枃涓嶈冻6瀛楃", strings.Repeat("涓?, 5), true},
+		{"涓枃鎭板ソ6瀛楃", strings.Repeat("涓?, 6), false},
+		{"涓枃鎭板ソ72瀛楄妭", strings.Repeat("涓?, 24), false},
+		{"涓枃瓒呰繃72瀛楄妭", strings.Repeat("涓?, 25), true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ValidatePassword(tt.input)
+
+			if (err != nil) != tt.wantErr {
+				t.Fatalf(
+					"error = %v锛寃antErr = %v",
+					err,
+					tt.wantErr,
+				)
+			}
+
+			if tt.wantErr {
+				if got != "" {
+					t.Errorf("鏍￠獙澶辫触鏃跺簲璇ヨ繑鍥炵┖瀛楃涓?)
+				}
+				return
+			}
+
+			if got != tt.input {
+				t.Errorf("鏍￠獙鎴愬姛鏃朵笉搴旇淇敼鍘熷瀵嗙爜")
+			}
+		})
+	}
+}
+
+func TestValidateText(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		limit    int
+		required bool
+		wantErr  bool
+	}{
+		{"蹇呭～鍐呭涓虹┖", "", 200, true, true},
+		{"蹇呭～鍐呭鍏ㄤ负绌虹櫧", " \t\n ", 200, true, true},
+		{"闈炲繀濉唴瀹瑰厑璁镐负绌?, "", 200, false, false},
+
+		{"鏍囬鎭板ソ200瀛楃", strings.Repeat("a", 200), 200, true, false},
+		{"鏍囬瓒呰繃200瀛楃", strings.Repeat("a", 201), 200, true, true},
+		{"涓枃鎸夊瓧绗﹁€岄潪瀛楄妭璁℃暟", strings.Repeat("涓?, 200), 200, true, false},
+		{"涓枃瓒呰繃瀛楃涓婇檺", strings.Repeat("涓?, 201), 200, true, true},
+
+		{"姝ｆ枃鎭板ソ杈惧埌涓婇檺", strings.Repeat("a", 20000), 20000, true, false},
+		{"姝ｆ枃瓒呰繃涓婇檺", strings.Repeat("a", 20001), 20000, true, true},
+		{"璇勮鎭板ソ杈惧埌涓婇檺", strings.Repeat("a", 2000), 2000, true, false},
+		{"璇勮瓒呰繃涓婇檺", strings.Repeat("a", 2001), 2000, true, true},
+
+		{"鍙€夋枃鏈粛鍙楅暱搴﹂檺鍒?, strings.Repeat("a", 201), 200, false, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ValidateText(tt.input, tt.limit, tt.required)
+
+			if (err != nil) != tt.wantErr {
+				t.Fatalf(
+					"error = %v锛寃antErr = %v",
+					err,
+					tt.wantErr,
+				)
+			}
+
+			if tt.wantErr {
+				if got != "" {
+					t.Errorf("鏍￠獙澶辫触鏃跺簲璇ヨ繑鍥炵┖瀛楃涓?)
+				}
+				return
+			}
+
+			if got != tt.input {
+				t.Errorf("鏍￠獙鎴愬姛鏃朵笉搴旇淇敼杈撳叆鏂囨湰")
+			}
+		})
+	}
+}
+
+func TestBindJSONLimited(t *testing.T) {
+	const limit = 1 << 20 // 1 MiB = 1048576 瀛楄妭
+
+	const prefix = `{"text":"`
+	const suffix = `"}`
+
+	// 鐢熸垚鎬诲ぇ灏忔伆濂戒负 size 瀛楄妭鐨勫悎娉?JSON銆?
+	makeBody := func(size int) string {
+		contentSize := size - len(prefix) - len(suffix)
+		return prefix + strings.Repeat("a", contentSize) + suffix
+	}
+
+	smallBody := `{"text":"hello"}`
+
+	tests := []struct {
+		name         string
+		body         string
+		wantErr      bool
+		wantTooLarge bool
+		wantText     string
+	}{
+		{
+			name:     "姝ｅ父JSON骞跺～鍏ョ粨鏋勪綋",
+			body:     smallBody,
+			wantText: "hello",
+		},
+		{
+			name:     "灏忎簬涓婇檺1瀛楄妭",
+			body:     makeBody(limit - 1),
+			wantText: strings.Repeat("a", limit-1-len(prefix)-len(suffix)),
+		},
+		{
+			name:     "鎭板ソ杈惧埌涓婇檺",
+			body:     makeBody(limit),
+			wantText: strings.Repeat("a", limit-len(prefix)-len(suffix)),
+		},
+		{
+			name:         "瓒呰繃涓婇檺1瀛楄妭",
+			body:         makeBody(limit + 1),
+			wantErr:      true,
+			wantTooLarge: true,
+		},
+		{
+			// 鍗充娇鍓嶉潰鐨?JSON 鍚堟硶锛屼篃蹇呴』妫€鏌ュ畬鏁磋姹備綋澶у皬銆?
+			name: "鍚堟硶JSON鍚庤拷鍔犵┖鐧藉鑷存暣浣撹秴闄?,
+			body: smallBody +
+				strings.Repeat(" ", limit+1-len(smallBody)),
+			wantErr:      true,
+			wantTooLarge: true,
+		},
+		{
+			name:    "绌鸿姹備綋",
+			body:    "",
+			wantErr: true,
+		},
+		{
+			name:    "JSON璇硶閿欒",
+			body:    `{"text":`,
+			wantErr: true,
+		},
+		{
+			name:    "瀛楁绫诲瀷閿欒",
+			body:    `{"text":123}`,
+			wantErr: true,
+		},
+		{
+			name:    "淇濈暀binding蹇呭～鏍￠獙",
+			body:    `{}`,
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+
+			c.Request = httptest.NewRequest(
+				http.MethodPost,
+				"/",
+				strings.NewReader(tt.body),
+			)
+			c.Request.Header.Set("Content-Type", "application/json")
+
+			t.Cleanup(func() {
+				_ = c.Request.Body.Close()
+			})
+
+			var req struct {
+				Text string `json:"text" binding:"required"`
+			}
+
+			err := BindJSONLimited(c, &req)
+
+			if (err != nil) != tt.wantErr {
+				t.Fatalf(
+					"error = %v锛寃antErr = %v",
+					err,
+					tt.wantErr,
+				)
+			}
+
+			// 纭瓒呴檺閿欒鐨勫叿浣撶被鍨嬶紝閬垮厤鎶婂叾浠栭敊璇鍒や负瓒呴檺銆?
+			var sizeErr *http.MaxBytesError
+			gotTooLarge := errors.As(err, &sizeErr)
+
+			if gotTooLarge != tt.wantTooLarge {
+				t.Fatalf(
+					"瓒呴檺閿欒 = %v锛屾湡鏈?= %v锛屽疄闄呴敊璇?= %v",
+					gotTooLarge,
+					tt.wantTooLarge,
+					err,
+				)
+			}
+
+			if gotTooLarge && sizeErr.Limit != int64(limit) {
+				t.Errorf(
+					"瀛楄妭涓婇檺 = %d锛屾湡鏈?= %d",
+					sizeErr.Limit,
+					limit,
+				)
+			}
+
+			if !tt.wantErr && req.Text != tt.wantText {
+				// 閬垮厤鍦ㄥけ璐ユ椂鎵撳嵃鎺ヨ繎 1 MiB 鐨勬枃鏈€?
+				t.Errorf(
+					"瑙ｆ瀽鍚庣殑鏂囨湰涓庨鏈熶笉涓€鑷达細瀹為檯 %d 瀛楄妭锛屾湡鏈?%d 瀛楄妭",
+					len(req.Text),
+					len(tt.wantText),
+				)
+			}
+		})
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\user.go =====
+package controller
+
+import (
+	"community/internal/service"
+	"community/internal/utils"
+	"errors"
+	"log"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type UserController struct {
+	userService service.UserService
+}
+
+// Register娉ㄥ唽鎺ュ彛
+func (uc *UserController) Register(c *gin.Context) {
+	var req struct {
+		Username string `json:"username" binding:"required"`
+		Password string `json:"password" binding:"required,min=6"`
+	}
+	var sizeErr *http.MaxBytesError
+	if err := BindJSONLimited(c, &req); err != nil {
+		if errors.As(err, &sizeErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "璇锋眰浣撻暱搴﹁秴杩囬檺鍒?" + err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鍙傛暟涓嶅悎鏍?" + err.Error()})
+	}
+	password, err := ValidatePassword(req.Password)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "瀵嗙爜:" + err.Error()})
+		return
+	}
+
+	user, err := uc.userService.Register(req.Username, password)
+	if err != nil {
+		if errors.Is(err, service.ErrUsernameConflict) { //uc.userService鏄竴涓疄渚嬶紝鍙兘璁块棶浠栧搴旂殑鏂规硶锛岃€孍rrUsernameConflict鏄寘绾у彉閲忥紝鍙兘鐢ㄥ寘鍚嶈闂?			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		} else {
+			log.Printf("娉ㄥ唽澶辫触锛?v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "鏈嶅姟鍣ㄥ唴閮ㄩ敊璇?})
+			return
+		}
+	}
+
+	// 鐢熸垚JWT
+	token, err := utils.GenerateToken(user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鐢熸垚token澶辫触"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "娉ㄥ唽鎴愬姛",
+		"user_id": user.ID,
+		"token":   token,
+	})
+}
+
+// 鐧婚檰鎺ュ彛
+func (uc *UserController) Login(c *gin.Context) {
+	var req struct {
+		Username string `json:"username" binding:"required"`
+		Password string `json:"password" binding:"required"`
+	}
+	var sizeErr *http.MaxBytesError
+	if err := BindJSONLimited(c, &req); err != nil {
+		if errors.As(err, &sizeErr) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "璇锋眰浣撻暱搴﹁秴杩囬檺鍒?" + err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "鍙傛暟涓嶅悎鏍?" + err.Error()})
+	}
+	password, err := ValidatePassword(req.Password)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "瀵嗙爜:" + err.Error()})
+		return
+	}
+	user, err := uc.userService.Login(req.Username, password)
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidCredentials) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+			return
+		} else {
+			log.Printf("鐧诲綍澶辫触锛?v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "鏈嶅姟鍣ㄥ唴閮ㄩ敊璇?})
+			return
+		}
+	}
+
+	//鐢熸垚鏂皌oken
+	token, err := utils.GenerateToken(user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "鐢熸垚token澶辫触"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "鐧婚檰鎴愬姛",
+		"user_id": user.ID,
+		"token":   token,
+	})
+}
+
+===== C:\Users\asus\desktop\community\internal\controller\user_test.go =====
+package controller
+
+import (
+	"community/internal/config"
+	"community/internal/db"
+	"community/internal/model"
+	"community/internal/service"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	mysqlDriver "github.com/go-sql-driver/mysql"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+)
+
+func TestUserControllerAuth(t *testing.T) {
+	const password = "correct-password"
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := model.User{Username: "existing", Password: string(hash)}
+	user.ID = 1
+
+	oldConfig := config.Cfg
+	config.Cfg = &config.AppConfig{JWTSecret: "unit-test-only-key"}
+	t.Cleanup(func() { config.Cfg = oldConfig })
+
+	controller := &UserController{userService: service.UserService{}}
+	queryFailure := errors.New("database query failed")
+	tests := []struct {
+		name      string
+		handler   gin.HandlerFunc
+		body      string
+		queryErr  error
+		createErr error
+		wantCode  int
+		wantError string
+	}{
+		{"娉ㄥ唽鏃剁敤鎴峰悕宸插瓨鍦?, controller.Register, `{"username":"existing","password":"correct-password"}`, nil, nil, http.StatusConflict, "娉ㄥ唽澶辫触锛氱敤鎴峰悕宸插瓨鍦?},
+		{"涓嶅瓨鍦ㄧ殑鐢ㄦ埛鐧诲綍", controller.Login, `{"username":"missing","password":"correct-password"}`, gorm.ErrRecordNotFound, nil, http.StatusUnauthorized, "鐧诲綍澶辫触锛氱敤鎴峰悕鎴栧瘑鐮侀敊璇?},
+		{"鐧诲綍鏃跺瘑鐮侀敊璇?, controller.Login, `{"username":"existing","password":"wrong-password"}`, nil, nil, http.StatusUnauthorized, "鐧诲綍澶辫触锛氱敤鎴峰悕鎴栧瘑鐮侀敊璇?},
+		{"姝ｅ父鐧诲綍", controller.Login, `{"username":"existing","password":"correct-password"}`, nil, nil, http.StatusOK, ""},
+		{"鐧诲綍鏃舵煡璇㈠け璐?, controller.Login, `{"username":"existing","password":"correct-password"}`, queryFailure, nil, http.StatusInternalServerError, "鏈嶅姟鍣ㄥ唴閮ㄩ敊璇?},
+		{"娉ㄥ唽鏃舵煡璇㈠け璐?, controller.Register, `{"username":"existing","password":"correct-password"}`, queryFailure, nil, http.StatusInternalServerError, "鏈嶅姟鍣ㄥ唴閮ㄩ敊璇?},
+		{"鏌ヨ鍚庡彂鐢熺敤鎴峰悕鍐茬獊", controller.Register, `{"username":"existing","password":"correct-password"}`, gorm.ErrRecordNotFound, &mysqlDriver.MySQLError{Number: 1062, Message: "Duplicate entry"}, http.StatusConflict, "娉ㄥ唽澶辫触锛氱敤鎴峰悕宸插瓨鍦?},
+		{"鏅€氭彃鍏ュけ璐?, controller.Register, `{"username":"newuser","password":"correct-password"}`, gorm.ErrRecordNotFound, errors.New("database insert failed"), http.StatusInternalServerError, "鏈嶅姟鍣ㄥ唴閮ㄩ敊璇?},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testDB, err := gorm.Open(mysql.New(mysql.Config{
+				SkipInitializeWithVersion: true,
+			}), &gorm.Config{
+				DisableAutomaticPing:   true,
+				SkipDefaultTransaction: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := testDB.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = sqlDB.Close() })
+
+			// 妯℃嫙鏌ヨ缁撴灉锛屼繚鐣欐湇鍔″眰鐨勫瘑鐮佹牎楠屽拰閿欒杞崲銆?			err = testDB.Callback().Query().Replace("gorm:query", func(tx *gorm.DB) {
+				if tt.queryErr != nil {
+					tx.AddError(tt.queryErr)
+					return
+				}
+				*tx.Statement.Dest.(*model.User) = user
+				tx.RowsAffected = 1
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = testDB.Callback().Create().Replace("gorm:create", func(tx *gorm.DB) {
+				if tt.createErr != nil {
+					tx.AddError(tt.createErr)
+					return
+				}
+				tx.RowsAffected = 1
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldDB := db.DB
+			db.DB = testDB
+			t.Cleanup(func() { db.DB = oldDB })
+
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tt.body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			t.Cleanup(func() { _ = c.Request.Body.Close() })
+
+			tt.handler(c)
+
+			if recorder.Code != tt.wantCode {
+				t.Errorf("鐘舵€佺爜 = %d锛屾湡鏈?= %d锛屽搷搴?= %s", recorder.Code, tt.wantCode, recorder.Body.String())
+			}
+			if tt.wantError != "" {
+				var body struct {
+					Error string `json:"error"`
+				}
+				if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+					t.Fatalf("鍝嶅簲涓嶆槸鍚堟硶 JSON锛?v锛涘搷搴旓細%s", err, recorder.Body.String())
+				}
+				if body.Error != tt.wantError {
+					t.Errorf("閿欒鏂囨 = %q锛屾湡鏈?= %q", body.Error, tt.wantError)
+				}
+			}
+		})
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\db\db.go =====
+package db
+
+import (
+	"database/sql"
+	"fmt"
+	"log" //鍦ㄧ▼搴忓惎鍔ㄦ椂鍔犺浇鏃ュ織锛岄伩鍏嶅嚭鐜伴厤缃湭鍔犺浇闂
+	"time"
+
+	"gorm.io/driver/mysql" //鍛婅瘔GORM缈昏瘧鐨勬槸mysql鐨勮瑷€
+	"gorm.io/gorm"         //灏嗙粨鏋勪綋缈昏瘧鎴愭暟鎹簱琛紝骞跺皢db.Create(&user)杩欐牱鐨勬搷浣滅炕璇戞垚鏁版嵁搴撹瑷€
+	"gorm.io/gorm/logger"  //灏唖ql鐨勬搷浣滅炕璇戞垚鏃ュ織璇█
+
+	"community/internal/config"
+	"community/internal/model"
+)
+
+var DB *gorm.DB //DB鏄疓ORM閲岄潰鍐欏ソ鐨勪竴涓粨鏋勪綋
+
+// InitDB鍒濆鍖栨暟鎹簱杩炴帴
+func InitDB() error {
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True",
+		config.Cfg.DBUser,
+		config.Cfg.DBPassword,
+		config.Cfg.DBHost,
+		config.Cfg.DBPort,
+		config.Cfg.DBName, //缁撳熬鏈€鍚庣暀涓€涓€楀彿锛屾柟渚垮鍒犺
+	)
+	//root:123456@tcp(localhost:3306)/community?charset=utf8mb4&parseTime=True&loc=Local
+	// 	root:123456	       鐢ㄦ埛鍚?瀵嗙爜	    韬唤楠岃瘉
+	// @	               鍒嗛殧绗?       鎶娾€滆韩浠解€濆拰鈥滃湴鍧€鈥濆垎寮€
+	// tcp(localhost:3306) 鍗忚(鍦板潃:绔彛)	MySQL 鏈嶅姟鍣ㄥ湪鍝?	// /community	       /鏁版嵁搴撳悕	   杩炴帴鍝釜搴?	// ?	               鍒嗛殧绗?       鍚庨潰鏄弬鏁?	// charset=utf8mb4	   鍙傛暟1	       鏀寔涓枃鍜?emoji
+	// parseTime=True	   鍙傛暟2	       鑷姩鎶?MySQL 鐨?datetime 杞垚 Go 鐨?time.Time
+	// loc=Local	       鍙傛暟3	       浣跨敤鏈湴鏃跺尯
+	var err error
+	DB, err = gorm.Open(mysql.Open(dsn), &gorm.Config{ //gorm.Open(...) GORM 鐨勫叆鍙ｅ嚱鏁?鍒涘缓鏁版嵁搴撹繛鎺ュ璞orm.Open 鐨勭涓€涓弬鏁版槸 Dialector 鎺ュ彛锛宮ysql.Open(dsn) 杩斿洖鐨勫氨鏄繖涓帴鍙?瑙ｈ€︺€侴ORM 鏍稿績涓嶄緷璧栧叿浣撶殑鏁版嵁搴撳疄鐜般€備綘鎯虫崲鎴?PostgreSQL锛屽彧闇€瑕佹妸 mysql.Open(dsn) 鎹㈡垚 postgres.Open(dsn)锛屽叾浠栧湴鏂瑰畬鍏ㄤ笉鐢ㄦ敼銆傝繖鍙潰鍚戞帴鍙ｇ紪绋?&gorm.Config{ Logger: ... } 閰嶇疆GORM鐨勮涓?杩欓噷鍙厤缃簡logger瀛楁锛屽皢鍏跺彉鎴愪竴涓兘鎵撳嵃sql鎿嶄綔鐨勬棩蹇楀櫒锛岀劧鍚庡皢gorm.Config杩欎釜鎸囬拡浼犵粰GORM
+		Logger: logger.Default.LogMode(logger.Warn), //鍘嬫祴鏈熼棿閬垮厤涓烘瘡鏉?SQL 鍚屾杈撳嚭鏃ュ織锛屽奖鍝嶈娴嬪拰璇锋眰鎬ц兘
+	})
+	if err != nil {
+		return fmt.Errorf("杩炴帴鏁版嵁搴撳け璐?%w", err) //濡傛灉鎶ラ敊灏变細鐩存帴閫€鍑哄嚱鏁?	}
+	sqlDB, err := DB.DB()
+	if err != nil {
+		return fmt.Errorf("鑾峰彇鏁版嵁搴撹繛鎺ユ睜澶辫触:%w", err)
+	}
+	sqlDB.SetMaxOpenConns(20)
+	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
+	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
+	log.Println("MySQL杩炴帴鎴愬姛")
+	return nil
+}
+
+// Status 杩斿洖鏁版嵁搴撹繛鎺ユ睜褰撳墠鐘舵€併€?func Status() (sql.DBStats, error) {
+	sqlDB, err := DB.DB()
+	if err != nil {
+		return sql.DBStats{}, err
+	}
+	return sqlDB.Stats(), nil
+}
+
+// AutoMigrate 鑷姩鍒涘缓/鏇存柊琛紙鍚庨潰鍔犱簡鏂?Model 灏卞線閲屽姞锛?func AutoMigrate() error {
+	err := DB.AutoMigrate(
+		&model.User{},
+		&model.Post{},
+		&model.Comment{},
+		&model.Like{},
+		&model.Follow{},
+	)
+	if err != nil {
+		return err
+	}
+	log.Println("鏁版嵁搴撹〃杩佺Щ瀹屾垚")
+	return nil
+}
+
+===== C:\Users\asus\desktop\community\internal\middleware\auth.go =====
+package middleware
+
+import (
+	"net/http"
+	"strings"
+
+	"community/internal/utils"
+
+	"github.com/gin-gonic/gin"
+)
+
+// AuthMiddleware JWT楠岃瘉涓棿浠?func AuthMiddleware() gin.HandlerFunc { //gin.HandlerFunc鏄竴涓帴鏀?gin.Context涓嶈繑鍥炵殑鍑芥暟绫诲瀷,鍙互瑙嗕綔涓€涓帴鍙ｈ鑼?	return func(c *gin.Context) {
+		//浠嶩eader閲岄潰鑾峰彇token      //token鍦℉eader閲屾槸鏍囧噯鍋氭硶锛屼笉浼氳鏃ュ織璁板綍涓旀墍鏈夎姹傞兘鑳藉甫锛岋紙get璇锋眰娌℃湁body锛?		authHeader := c.GetHeader("Authorization") //c.GetHeader("Authorization")鏄疓in妗嗘灦鎻愪緵鐨勪竴涓柟娉曪紝鐢ㄤ簬浠嶩eader涓幏鍙栨寚瀹歬ey鐨勫€?token鍦╝uthoriza閲?		if authHeader == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "鏈彁渚涜璇乼oken"})
+			c.Abort() //c.Abort() 鐨勪綔鐢ㄦ槸锛氬仠姝㈠綋鍓嶈姹傜殑鍚庣画澶勭悊閾撅紝涓嶅啀鎵ц鍚庣画鐨勪腑闂翠欢鎴栬矾鐢卞鐞嗗嚱鏁?			return    //return鐨勪綔鐢ㄦ槸鍋滄褰撳墠鍑芥暟锛宑.Abort()鐨勪綔鐢ㄦ槸鍋滄褰撳墠璇锋眰閾?		}
+
+		//authoriza閲岄潰鐨勬牸寮忔槸:Bearer <token>
+		parts := strings.SplitN(authHeader, " ", 2) //鎸夌┖鏍兼妸authorHeader鍒嗘垚鏈€澶氫袱娈?		if len(parts) != 2 || parts[0] != "Bearer" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "token鏍煎紡閿欒"})
+			c.Abort()
+			return
+		}
+		tokenString := parts[1]
+		claims, err := utils.ParseToken(tokenString)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "鏃犳晥鐨則oken"})
+			c.Abort()
+			return
+		}
+		//鎶婄敤鎴穒d瀛樿繘涓婁笅鏂囷紝鍚庣画鎺ュ彛鍙互鐩存帴鍙?		c.Set("user_id", claims.UserID) //c.Set(key, value) 鏄湪 Gin 鐨勪笂涓嬫枃閲屽瓨鍌ㄤ竴涓敭鍊煎锛岃繖涓€煎彧鍦ㄥ綋鍓嶈姹傜殑鐢熷懡鍛ㄦ湡閲屽瓨鍦ㄣ€?		//Gin 涓轰簡閫氱敤鎬э紝鎶婂瓨杩涘幓鐨勫€煎彉鎴愪簡 interface{} 绫诲瀷
+		c.Next()
+	}
+
+}
+
+func OptionalAuthMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" {
+			return
+		}
+		parts := strings.SplitN(authHeader, " ", 2) //鎸夌┖鏍兼妸authorHeader鍒嗘垚鏈€澶氫袱娈?		if len(parts) != 2 || parts[0] != "Bearer" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "token鏍煎紡閿欒"})
+			c.Abort()
+			return
+		}
+		tokenString := parts[1]
+		claims, err := utils.ParseToken(tokenString)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "鏃犳晥鐨則oken"})
+			c.Abort()
+			return
+		}
+		c.Set("user_id", claims.UserID)
+		c.Next()
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\model\comment.go =====
+package model
+
+import (
+	"time"
+)
+
+type Comment struct {
+	ID        uint      `json:"id" gorm:"primaryKey"`
+	PostID    uint      `json:"post_id" gorm:"not null;index"`
+	UserID    uint      `json:"user_id" gorm:"not null;index"`
+	Content   string    `json:"content" gorm:"type:text;not null"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	//鍏宠仈淇℃伅
+	User User `json:"user,omitempty"` //foreignKey鏄叧鑱旂殑鍒?
+	Post Post `json:"-"`              //涓嶉渶瑕佸湪json涓繑鍥炲笘瀛愯鎯?
+}
+
+===== C:\Users\asus\desktop\community\internal\model\follow.go =====
+package model
+
+import "time"
+
+type Follow struct {
+	ID          uint      `json:"id" gorm:"primaryKey"`
+	FollowerID  uint      `json:"follower_id" gorm:"not null;index:idx_follow_pair,unique;index:idx_follows_following_follower,priority:2"`  //姝ｅ悜绱㈠紩鐨勯『搴忕敱澹版槑鍏堝悗椤哄簭鍐冲畾锛屽弽鍚戠储寮曞垯闇€瑕佹寚瀹氫紭鍏堢骇
+	FollowingID uint      `json:"following_id" gorm:"not null;index:idx_follow_pair,unique;index:idx_follows_following_follower,priority:1"` //閫氳繃涓や釜ID鐢熸垚鏂扮殑鑱斿悎绱㈠紩(follower_id, following_id)
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+===== C:\Users\asus\desktop\community\internal\model\like.go =====
+package model
+
+import (
+	"time"
+)
+
+type Like struct {
+	ID        uint      `json:"id" gorm:"primaryKey"` //鐐硅禐璁板綍鐨勭紪鍙?
+	UserID    uint      `json:"user_id" gorm:"not null;index:idx_user_post,unique"`
+	PostID    uint      `json:"post_id" gorm:"not null;index:idx_user_post,unique"` //鍒涘缓鑱斿悎绱㈠紩锛屾瘡涓笘瀛愭瘡涓敤鎴峰彧鑳界偣涓€娆¤禐
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+===== C:\Users\asus\desktop\community\internal\model\post.go =====
+package model
+
+import (
+	"time"
+)
+
+type Post struct {
+	ID        uint      `json:"id" gorm:"primaryKey"`
+	UserID    uint      `json:"user_id" gorm:"not null;index"`
+	Title     string    `json:"title" gorm:"size:200;not null"`
+	Content   string    `json:"content" gorm:"type:text;not null"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	LikeCount int64     `json:"like_count" gorm:"default:0"`
+
+	//鍏宠仈鍏崇郴锛堥潪鏁版嵁搴撳瓧娈碉紝GORM鑷姩澶勭悊锛?
+	User User `json:"user,omitempty" gorm:"foreignKey:UserID"`
+}
+
+===== C:\Users\asus\desktop\community\internal\model\user.go =====
+package model
+
+import (
+	"time"
+)
+
+type User struct {
+	ID        uint      `json:"id" gorm:"primaryKey"`                         //`json:"id" gorm:"primaryKey"` 鏄粨鏋勪綋鐨勬爣绛撅紝瀹氫箟鐨勬椂鍊欎笉闇€瑕佸鍏ュ寘锛屽彧鏈夎繍琛屾椂闇€瑕佸搴旂殑鍖呮潵璇诲彇
+	Username  string    `json:"username" gorm:"uniqueIndex;size:50;not null"` //uniqueIndex,鍞竴绱㈠紩,杩欎釜瀛楁鐨勫€煎湪鏁翠釜琛ㄩ噷涓嶈兘閲嶅锛堟瘮濡傜敤鎴峰悕涓嶈兘鐩稿悓锛塻ize:50,瀛楁闀垮害,鍦?MySQL 閲屽搴?VARCHAR(50)not null,涓嶈兘涓虹┖,鎻掑叆鏁版嵁鏃惰繖涓瓧娈靛繀椤绘湁鍊?
+	Password  string    `json:"-" gorm:"not null"`                            //  json:"-" 琛ㄧずJSON搴忓垪鍖栨椂蹇界暐
+	CreatedAt time.Time `json:"created_at"`                                   //time.Time 鏄竴涓粨鏋勪綋锛屽唴閮ㄤ繚瀛樹簡绉掓暟 + 绾崇鏁?+ 鏃跺尯淇℃伅,杩樻湁鑷甫鐨勬柟娉?
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+===== C:\Users\asus\desktop\community\internal\redis\redis.go =====
+package redis
+
+import (
+	"context" //context 鐢ㄦ潵鍦ㄤ竴涓姹傜殑鏁翠釜鐢熷懡鍛ㄦ湡锛堜粠鏀跺埌 HTTP 璇锋眰鍒拌繑鍥炲搷搴旓級涓紶閫掕秴鏃躲€佸彇娑堜俊鍙峰拰鍏变韩鏁版嵁銆傜敤浜庤秴鏃舵帶鍒跺拰鍙栨秷浼犻€?	"fmt"
+	"log"
+
+	"github.com/go-redis/redis/v8" //go-redis瀵筊edis鐨勪綔鐢ㄧ被浼间簬GORM瀵箂ql鐨勪綔鐢?
+	"community/internal/config"
+)
+
+var RDB *redis.Client          //redis.Client鏄痝o-redis鍐呯疆鐨勪竴涓粨鏋勪綋
+var Ctx = context.Background() // 鏄竴涓┖鐨勬牴 Context,涓存椂鏇夸唬
+
+func InitRedis() error {
+	RDB = redis.NewClient(&redis.Options{ //redis.Options鏄竴涓粨鏋勪綋锛屾妸杩欎釜缁撴瀯浣撲紶缁檙edis.NewClient锛堬級杩欎釜鍑芥暟锛岃繖涓嚱鏁颁細鑷姩瑙ｆ瀽缁撴瀯浣撻噷闈㈢殑姣忎竴涓€硷紝鐒跺悗鐢ㄨ繖浜涢厤缃垱寤轰竴涓兘绠＄悊杩炴帴銆佹墽琛屽懡浠ょ殑 Redis 瀹㈡埛绔璞°€?		Addr:     config.Cfg.RedisAddr,
+		Password: config.Cfg.RedisPassword,
+		DB:       0, //浣跨敤榛樿DB
+	})
+	//娴嬭瘯杩炴帴
+	_, err := RDB.Ping(Ctx).Result() //Ping 鏄竴涓敤鏉ユ祴璇曗€滃鏂规槸鍚︽椿鐫€銆佺綉缁滄槸鍚﹂€氱殑鈥濆懡浠ゆ垨鏂规硶,骞朵笖鍦ㄦ娆℃墽琛屽懡浠ゆ椂鑷姩杩炴帴redis
+	if err != nil {
+		return fmt.Errorf("杩炴帴Redis 澶辫触:%w", err)
+	}
+	log.Printf("redis杩炴帴鎴愬姛")
+	return nil
+}
+
+===== C:\Users\asus\desktop\community\internal\service\agent.go =====
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+// 澶氫釜璇锋眰鍏辩敤涓€涓鎴风锛屽鐢ㄥ簳灞傝繛鎺ャ€?
+var agentHTTPClient = &http.Client{
+	Timeout: 3 * time.Minute,
+}
+
+type AgentService struct{}
+
+func (s *AgentService) Run(
+	ctx context.Context,
+	question string,
+) ([]byte, int, error) {
+	baseURL := strings.TrimSpace(os.Getenv("AGENT_BASE_URL"))
+	if baseURL == "" {
+		baseURL = "http://127.0.0.1:8000"
+	}
+	baseURL = strings.TrimRight(baseURL, "/")
+
+	body, err := json.Marshal(map[string]string{
+		"question": question,
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("缂栫爜 Agent 璇锋眰澶辫触锛?w", err)
+	}
+
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		baseURL+"/agent/run",
+		bytes.NewReader(body),
+	)
+	if err != nil {
+		return nil, 0, fmt.Errorf("鍒涘缓 Agent 璇锋眰澶辫触锛?w", err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := agentHTTPClient.Do(request)
+	if err != nil {
+		return nil, 0, fmt.Errorf("璇锋眰 Agent 鏈嶅姟澶辫触锛?w", err)
+	}
+	defer response.Body.Close()
+
+	responseBody, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, 0, fmt.Errorf("璇诲彇 Agent 鍝嶅簲澶辫触锛?w", err)
+	}
+
+	if !json.Valid(responseBody) {
+		return nil, 0, fmt.Errorf(
+			"Agent 杩斿洖闈?JSON 鍝嶅簲锛孒TTP 鐘舵€佺爜锛?d",
+			response.StatusCode,
+		)
+	}
+
+	return responseBody, response.StatusCode, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\service\ai.go =====
+package service
+
+import (
+	"bytes"
+	"community/internal/config"
+	"community/internal/redis"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"time"
+)
+
+const deepseekURL = "https://api.deepseek.com/chat/completions"
+
+type deepseekRequest struct {
+	Model    string        `json:"model"`
+	Messages []deepseekMsg `json:"messages"`
+	Stream   bool          `json:"stream"`
+}
+
+type deepseekMsg struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type deepseekResponse struct {
+	Choices []struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	} `json:"choices"`
+	Usage struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+		TotalTokens      int `json:"total_tokens"`
+	} `json:"usage"`
+}
+
+// 璋冪敤API锛岃繑鍥瀉i鐨勫洖澶嶅拰token娑堣€?func CallDeepSeekAPI(ctx context.Context, prompt string, postid uint) (string, int, error) {
+	summarykey := fmt.Sprintf("ai:summary:%d", postid)
+	tokenkey := fmt.Sprintf("ai:summary:token:%d", postid)
+	pipe := redis.RDB.Pipeline()
+	contentcmd := pipe.Get(ctx, summarykey)
+	tokencmd := pipe.Get(ctx, tokenkey)
+	pipe.Exec(ctx)
+	content, err1 := contentcmd.Result()
+	token, err2 := tokencmd.Int()
+	if err1 == nil && err2 == nil {
+		return content, token, nil
+	}
+	//鏋勯€犺姹備綋
+	reqBody := deepseekRequest{
+		Model: "deepseek-chat",
+		Messages: []deepseekMsg{
+			{Role: "system", Content: "浣犳槸涓€涓枃鏈€荤粨鍔╂墜,鍙繑鍥炵函鏂囨湰,涓嶈秴杩?00瀛?涓嶈鍔犱换浣曞墠缂€鎴栧悗缂€"},
+			{Role: "user", Content: prompt},
+		},
+		Stream: false,
+	}
+	jsonBody, err := json.Marshal(reqBody)
+	if err != nil {
+		return "", 0, fmt.Errorf("鍒涘缓璇锋眰澶辫触锛?v", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", deepseekURL, bytes.NewBuffer(jsonBody))
+	if err != nil {
+		return "", 0, fmt.Errorf("鍒涘缓璇锋眰浣撳け璐ワ細%w", err)
+	}
+
+	apiKey := config.Cfg.DeepSeekAPIKey
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	//鍙戦€佽姹?	client := &http.Client{
+		Timeout: 10 * time.Second, //棰濆鍏滃簳瓒呮椂
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", 0, fmt.Errorf("璇锋眰AI澶辫触:%w", err)
+	}
+	defer resp.Body.Close()
+	//璇诲彇鍝嶅簲
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", 0, fmt.Errorf("璇诲彇鍝嶅簲浣撳け璐ワ細%w", err)
+	}
+
+	//瑙ｆ瀽鍝嶅簲
+	var aiResp deepseekResponse
+	if err := json.Unmarshal(body, &aiResp); err != nil {
+		return "", 0, fmt.Errorf("瑙ｆ瀽鍝嶅簲浣撳け璐ワ細%w", err)
+	}
+	if len(aiResp.Choices) == 0 {
+		return "", 0, fmt.Errorf("ai 杩斿洖涓虹┖")
+	}
+	content = aiResp.Choices[0].Message.Content
+	token = aiResp.Usage.TotalTokens
+	err1 = redis.RDB.Set(ctx, summarykey, content, 24*time.Hour).Err()
+	err2 = redis.RDB.Set(ctx, tokenkey, token, 24*time.Hour).Err()
+	if err1 != nil || err2 != nil {
+		log.Printf("甯栧瓙 %d ai缁撴灉缂撳瓨澶辫触", postid)
+	}
+	return content, token, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\service\comment.go =====
+package service
+
+import (
+	"community/internal/db"
+	"community/internal/model"
+	"errors"
+
+	"gorm.io/gorm"
+)
+
+type CommentService struct{}
+
+// CreateComment 鍙戝竷璇勮
+func (s *CommentService) CreateComment(userID, postID uint, content string) (*model.Comment, error) {
+	var post model.Post
+	if err := db.DB.First(&post, postID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("甯栧瓙涓嶅瓨鍦?)
+		}
+		return nil, err
+	}
+
+	comment := model.Comment{
+		PostID:  postID,
+		UserID:  userID,
+		Content: content,
+	}
+	if err := db.DB.Create(&comment).Error; err != nil {
+		return nil, errors.New("鍙戝竷璇勮澶辫触")
+	}
+	return &comment, nil
+}
+
+// GetCommentsByPostID 鑾峰彇甯栧瓙鐨勮瘎璁哄垪琛紙鎵嬪姩缁勮锛屼笉渚濊禆 Preload锛?func (s *CommentService) GetCommentsByPostID(postID uint) ([]map[string]interface{}, error) {
+	// 1. 鏌ヨ瘎璁?	var comments []model.Comment
+	if err := db.DB.Where("post_id = ?", postID).Order("created_at ASC").Find(&comments).Error; err != nil {
+		return nil, err
+	}
+
+	// 濡傛灉娌℃湁璇勮锛岀洿鎺ヨ繑鍥炵┖鏁扮粍
+	if len(comments) == 0 {
+		return []map[string]interface{}{}, nil
+	}
+
+	// 2. 鏀堕泦鎵€鏈夎瘎璁轰腑鐨?user_id
+	userIDs := make([]uint, 0, len(comments))
+	for _, c := range comments {
+		userIDs = append(userIDs, c.UserID)
+	}
+
+	// 3. 涓€娆℃€ф煡鍑鸿繖浜涚敤鎴?	var users []model.User
+	if err := db.DB.Where("id IN ?", userIDs).Find(&users).Error; err != nil { //鎵惧嚭鎵€鏈塱d鍦╱serIDs閲岄潰鐨勭敤鎴凤紝userIDs閲岄潰鏈夐噸澶嶇殑id锛屼絾鏄痬ysql浼氳嚜鍔ㄤ紭鍖栧幓閲?		return nil, err
+	}
+
+	// 4. 鎶婄敤鎴蜂俊鎭浆鎴?map锛屾柟渚挎煡鎵?	userMap := make(map[uint]model.User)
+	for _, u := range users {
+		userMap[u.ID] = u
+	}
+
+	// 5. 缁勮缁撴灉
+	result := make([]map[string]interface{}, 0, len(comments))
+	for _, c := range comments {
+		item := map[string]interface{}{
+			"id":         c.ID, //缁欏瓧鍏歌祴鍊硷紝id鏄敭锛宑.ID鏄€?			"post_id":    c.PostID,
+			"content":    c.Content,
+			"created_at": c.CreatedAt,
+		}
+		if user, ok := userMap[c.UserID]; ok {
+			item["user"] = map[string]interface{}{
+				"id":       user.ID,
+				"username": user.Username,
+			}
+		} else {
+			item["user"] = nil
+		}
+		result = append(result, item)
+	}
+
+	return result, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\service\errors.go =====
+package service
+
+import "errors"
+
+var ErrUsernameConflict = errors.New("鐢ㄦ埛鍚嶅凡瀛樺湪")
+var ErrInvalidCredentials = errors.New("鐢ㄦ埛鍚嶆垨瀵嗙爜閿欒")
+var ErrPostNotFound = errors.New("甯栧瓙涓嶅瓨鍦?)
+
+===== C:\Users\asus\desktop\community\internal\service\feed.go =====
+package service
+
+import (
+	"community/internal/db"
+	"community/internal/model"
+	"community/internal/redis"
+	"context"
+	"fmt"
+	"time"
+)
+
+type FeedService struct{}
+
+// GetFeed 鑾峰彇鍏虫敞鐢ㄦ埛鐨勫笘瀛愬垪琛?func (s *FeedService) GetFeed(userID uint, page, size int) ([]model.Post, int64, error) {
+	var posts []model.Post
+	var total int64
+
+	//鍏堟煡褰撳墠鐢ㄦ埛鍏虫敞浜嗛偅浜涗汉
+	var followings []model.Follow
+	if err := db.DB.Where("follower_id = ?", userID).Find(&followings).Error; err != nil {
+		return nil, 0, err
+	}
+
+	//濡傛灉娌″叧娉ㄤ换浣曚汉鐩存帴杩斿洖绌哄垪琛?	if len(followings) == 0 {
+		return []model.Post{}, 0, nil
+	}
+
+	//鎻愬彇鍏虫敞浜虹殑ID鍒楄〃
+	followingIDs := make([]uint, 0, len(followings))
+	for _, f := range followings {
+		followingIDs = append(followingIDs, f.FollowingID)
+	}
+
+	//鏌ヨ繖浜涗汉鐨勫笘瀛愶紝鎸夋椂闂村€掑簭
+	offset := (page - 1) * size
+	query := db.DB.Model(&model.Post{}).Where("user_id IN ?", followingIDs).Order("created_at DESC") //Model(&model.Post{})杩欓噷鏄樉寮忔寚瀹氳〃鍚嶏紝鍛婅瘔gorm瀵规寜涓〃杩涜鎿嶄綔
+	//query涓嶅瓨鏁版嵁锛屼粬鍙槸涓€涓猻ql璇彞鏋勫缓鍣紝鍙互鐪嬩綔鍙槸瀛樼殑sql璇彞锛屼笅闈㈡瘡涓垎鏀啀鍏蜂綋鎿嶄綔
+
+	//缁熻鎬绘暟
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	//鍒嗛〉鏌ヨ锛岄鍔犺浇鐢ㄦ埛淇℃伅
+	if err := query.Preload("User").Offset(offset).Limit(size).Find(&posts).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return posts, total, nil //杩欓噷鏌ヨ鍒扮殑甯栧瓙灏辨槸鎸夋椂闂撮『搴忔帓鍒楃殑锛岄』鏈夊叧娉ㄨ€呭彂甯冪殑鎵€鏈夊笘瀛愭贩鍦ㄤ竴璧风殑澶ф潅鐑╋紝杩欏氨鏄痜eed娴?
+}
+
+// 杈呭姪锛氭牴鎹甀D鍒楄〃鏌ュ笘瀛?func (s *FeedService) getPostByIDs(ctx context.Context, idStrs []string) ([]model.Post, error) {
+	var ids []uint
+	for _, s := range idStrs {
+		var id uint
+		fmt.Sscanf(s, "%d", &id)
+		ids = append(ids, id)
+	}
+
+	var posts []model.Post
+	if err := db.DB.Where("id IN ?", ids).Preload("User").Find(&posts).Error; err != nil {
+		return nil, err
+	}
+
+	//鎸夌紦瀛橀『搴忔帓搴?	postMap := make(map[uint]model.Post)
+	for _, p := range posts {
+		postMap[p.ID] = p
+	}
+	ordered := make([]model.Post, 0, len(ids))
+	for _, id := range ids {
+		if p, ok := postMap[id]; ok {
+			ordered = append(ordered, p)
+		}
+	}
+	return ordered, nil
+}
+
+const (
+	HotCachePages = 10
+	MaxCacheItems = 500
+)
+
+func (s *FeedService) GetFeedWithCache(ctx context.Context, userID uint, page, size int) ([]model.Post, int64, error) {
+	cachekey := fmt.Sprintf("feed:%d", userID)
+	countkey := fmt.Sprintf("feed:count:%d", userID)
+	if page > HotCachePages {
+		posts, total, err := s.GetFeed(userID, page, size)
+		if err != nil {
+			return nil, 0, err
+		}
+		return posts, total, nil
+	}
+
+	pipe := redis.RDB.Pipeline()
+	start := int64((page - 1) * size)
+	end := int64(page*size - 1)
+	idcmd := pipe.LRange(ctx, cachekey, start, end)
+	totalcmd := pipe.Get(ctx, countkey)
+	pipe.Exec(ctx)
+
+	postIDs, err1 := idcmd.Result()
+	total, err2 := totalcmd.Int64()
+	if err1 == nil && err2 == nil && len(postIDs) > 0 {
+		posts, err := s.getPostByIDs(ctx, postIDs)
+		if err != nil {
+			return nil, 0, err
+		}
+		return posts, total, nil
+	}
+
+	posts, count, err := s.GetFeed(userID, page, size)
+	if err != nil {
+		return nil, 0, err
+	}
+	go s.buildHotCache(context.Background(), userID, size)
+	return posts, count, nil
+
+}
+
+func (s *FeedService) buildHotCache(ctx context.Context, userID uint, size int) {
+	cachekey := fmt.Sprintf("feed:%d", userID)
+	countkey := fmt.Sprintf("feed:count:%d", userID)
+
+	cachelimit := HotCachePages * size
+	if cachelimit > MaxCacheItems {
+		cachelimit = MaxCacheItems
+	}
+
+	posts, total, err := s.GetFeed(userID, 1, cachelimit)
+	if err != nil || len(posts) == 0 {
+		return
+	}
+	pipe := redis.RDB.Pipeline()
+	pipe.Del(ctx, cachekey)
+	for _, post := range posts {
+		pipe.RPush(ctx, cachekey, post.ID)
+	}
+	pipe.Expire(ctx, cachekey, 5*time.Minute)
+	pipe.Set(ctx, countkey, total, 1*time.Hour)
+	pipe.Exec(ctx)
+}
+
+===== C:\Users\asus\desktop\community\internal\service\follow.go =====
+package service
+
+import (
+	"community/internal/db"
+	"community/internal/model"
+	"context"
+	"errors"
+	"fmt"
+
+	"gorm.io/gorm"
+)
+
+type FollowService struct{}
+
+// ToggleFollow 鍏虫敞/鍙栨秷鍏虫敞
+func (s *FollowService) ToggleFollow(followerID, followingID uint) (bool, error) {
+	if followerID == followingID {
+		return false, errors.New("涓嶈兘鍏虫敞鑷繁")
+	}
+
+	var follow model.Follow
+	err := db.DB.Where("follower_id = ? AND following_id = ?", followerID, followingID).First(&follow).Error
+
+	if err == nil {
+		//宸插叧娉?-鍙栧叧
+		if err := db.DB.Delete(&follow).Error; err != nil {
+			return false, err
+		}
+		return false, nil
+	} else if errors.Is(err, gorm.ErrRecordNotFound) {
+		//鏈叧娉?=鍏虫敞
+		follow = model.Follow{
+			FollowerID:  followerID,
+			FollowingID: followingID,
+		}
+		if err := db.DB.Create(&follow).Error; err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	return false, err
+}
+
+// GetFollowings 鑾峰彇鐢ㄦ埛鍏虫敞鐨勪汉銆?func (s *FollowService) GetFollowings(ctx context.Context, userID uint, limit, offset int) ([]model.User, int64, error) {
+	query := db.DB.WithContext(ctx).Table("users").
+		Joins("INNER JOIN follows ON users.id = follows.following_id").
+		Where("follows.follower_id = ?", userID)
+	return listFollowUsers(query, "follows.following_id ASC", limit, offset)
+}
+
+// GetFollowers 鑾峰彇鍏虫敞璇ョ敤鎴风殑浜恒€?func (s *FollowService) GetFollowers(ctx context.Context, userID uint, limit, offset int) ([]model.User, int64, error) {
+	query := db.DB.WithContext(ctx).Table("users").
+		Joins("INNER JOIN follows ON users.id = follows.follower_id").
+		Where("follows.following_id = ?", userID)
+	return listFollowUsers(query, "follows.follower_id ASC", limit, offset)
+}
+
+func listFollowUsers(query *gorm.DB, order string, limit, offset int) ([]model.User, int64, error) {
+	var total int64
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil { //Session(&gorm.Session{}) 浼氬熀浜庡綋鍓?query 鍏嬮殕涓€浠界嫭绔嬬殑鏌ヨ鐘舵€?		return nil, 0, fmt.Errorf("缁熻鍏虫敞鍏崇郴鐢ㄦ埛鏁板け璐ワ細%w", err)
+	}
+
+	users := make([]model.User, 0)
+	if err := query.Select("users.id, users.username, users.created_at, users.updated_at").
+		Order(order).Limit(limit).Offset(offset).Find(&users).Error; err != nil {
+		return nil, 0, fmt.Errorf("鏌ヨ鍏虫敞鍏崇郴鐢ㄦ埛鍒楄〃澶辫触锛?w", err)
+	}
+	return users, total, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\service\follow_test.go =====
+package service
+
+import (
+	"context"
+	"reflect"
+	"testing"
+
+	"community/internal/db"
+	"community/internal/model"
+
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+)
+
+func TestFollowListPagination(t *testing.T) {
+	service := &FollowService{}
+	for _, tt := range []struct {
+		name                string
+		list                func(context.Context, uint, int, int) ([]model.User, int64, error)
+		join, filter, order string
+	}{
+		{"followers", service.GetFollowers, "follower_id", "following_id", "follower_id"},
+		{"followings", service.GetFollowings, "following_id", "follower_id", "following_id"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			testDB, err := gorm.Open(mysql.New(mysql.Config{
+				SkipInitializeWithVersion: true,
+			}), &gorm.Config{DryRun: true, DisableAutomaticPing: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := testDB.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldDB := db.DB
+			db.DB = testDB
+			t.Cleanup(func() {
+				db.DB = oldDB
+				_ = sqlDB.Close()
+			})
+
+			type query struct {
+				sql  string
+				args []interface{}
+			}
+			var queries []query
+			err = testDB.Callback().Query().After("gorm:query").Register("test:capture_follow_query", func(tx *gorm.DB) {
+				queries = append(queries, query{tx.Statement.SQL.String(), tx.Statement.Vars})
+				if total, ok := tx.Statement.Dest.(*int64); ok {
+					*total = 12
+					tx.RowsAffected = 1
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			users, total, err := tt.list(context.Background(), 7, 3, 6)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if total != 12 || users == nil || len(users) != 0 {
+				t.Fatalf("users = %v, total = %d; want empty initialized list and total 12", users, total)
+			}
+
+			from := " FROM `users` INNER JOIN follows ON users.id = follows." + tt.join + " WHERE follows." + tt.filter + " = ?"
+			want := []query{
+				{"SELECT count(*)" + from, []interface{}{uint(7)}},
+				{"SELECT users.id, users.username, users.created_at, users.updated_at" + from +
+					" ORDER BY follows." + tt.order + " ASC LIMIT ? OFFSET ?", []interface{}{uint(7), 3, 6}},
+			}
+			if !reflect.DeepEqual(queries, want) {
+				t.Fatalf("queries = %#v; want %#v", queries, want)
+			}
+		})
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\service\hot.go =====
+package service
+
+import (
+	"community/internal/db"
+	"community/internal/model"
+	myredis "community/internal/redis"
+	"context"
+	"fmt"
+	"log"
+	"math"
+	"time"
+
+	"github.com/go-redis/redis/v8"
+)
+
+type HotService struct{}
+
+const hotKey = "hot:posts"
+
+// 璁＄畻鍗曠瘒甯栧瓙鐨勭儹搴?鍙槸涓€涓崟绾殑璁＄畻宸ュ叿锛屼笉鐢ㄧ粦瀹氭垚鏂规硶
+func calcHotScore(post model.Post, likeCount, commentCount int64) float64 {
+	//鍩虹鍒?= 鐐硅禐*3 + 璇勮*3
+	baseScore := float64(likeCount*3 + commentCount*2)
+
+	//鏃堕棿琛板噺锛氭瘡杩囦竴灏忔椂鍑忎竴鍒?	hours := time.Since(post.CreatedAt).Hours()
+	dacay := math.Max(0, hours/1.0)
+
+	return baseScore - dacay
+}
+
+// RefreshHot 鍒锋柊鐑锛堝畾鏃朵换鍔¤皟鐢級
+func (s *HotService) RefreshHot(ctx context.Context) error { //context鐢ㄦ潵绠＄悊璇锋眰鐢熷懡鍛ㄦ湡鐨勫鍣?	var posts []model.Post
+	//鍙煡鏈€杩?澶╃殑甯栧瓙
+	weekAgo := time.Now().AddDate(0, 0, -7)
+	if err := db.DB.Where("created_at > ?", weekAgo).Find(&posts).Error; err != nil {
+		return err
+	}
+	log.Printf("鏌ュ埌 %d 绡囧笘瀛?, len(posts))
+	pipe := myredis.RDB.Pipeline() //灏嗕唬鐮佹墦鍖呰繘绠￠亾锛岀閬撻噷鐨勪唬鐮佺粺涓€浼犺緭锛屽噺灏慖/O
+	pipe.Del(ctx, hotKey)
+	for _, post := range posts {
+		//鑾峰彇鐐硅禐鏁?		var likeCount int64
+		if err := db.DB.Model(&model.Like{}).Where("post_id = ?", post.ID).Count(&likeCount).Error; err != nil {
+			return err
+		}
+
+		//鑾峰彇璇勮鏁?		var commentCount int64
+		if err := db.DB.Model(&model.Comment{}).Where("post_id = ? ", post.ID).Count(&commentCount).Error; err != nil {
+			return err
+		}
+
+		//璁＄畻鐑害
+		score := calcHotScore(post, likeCount, commentCount)
+
+		//鍐欏叆Redis ZSET(涓€涓湁搴忛泦鍚堬紝姣忎釜鍏冪礌閮芥尯瀵瑰簲涓€涓垎鏁?
+		pipe.ZAdd(ctx, hotKey, &redis.Z{
+			Score:  score,
+			Member: post.ID,
+		})
+	}
+	_, err := pipe.Exec(ctx)
+	return err
+}
+
+// 鑾峰彇鐑甯栧瓙
+func (s *HotService) GetHotPost(ctx context.Context, limit int) ([]model.Post, error) {
+	//浠嶳edis鍙杢op n甯栧瓙鐨処D
+	ids, err := myredis.RDB.ZRevRange(ctx, hotKey, 0, int64(limit-1)).Result() //ids[]杩斿洖鐨勬槸瀛楃涓插垏鐗?	//ZRevRange鎸夊緱鍒嗗ぇ灏忔帓搴?	// 0:璧峰绱㈠紩锛堜粠绗?0 涓紑濮嬶紝鍗冲垎鏁版渶楂樼殑锛?int64(limit-1):缁撴潫绱㈠紩锛堝鏋?limit=10锛岀粨鏉熺储寮曟槸 9锛屽彇鍓?10 涓級,.Result():鎵ц鍛戒护骞惰繑鍥炵粨鏋?	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return []model.Post{}, nil
+	}
+
+	//杞垚uint鍒囩墖
+	var postIDs []uint
+	for _, idstr := range ids {
+		var id uint
+		fmt.Sscanf(idstr, "%d", &id) //瀵瑰瓧绗︿覆杩涜鎿嶄綔灏嗗叾鍙樻崲鎴愭寚瀹氭牸寮忥紝%d鏄寚瀹氬彉鎴愭暣鏁扮被鍨?		postIDs = append(postIDs, id)
+	}
+
+	//浠庢暟鎹簱鏌ュ笘瀛愯鎯?鎸塈D椤哄簭鍗囧簭锛岃€屼笉鏄紶鍏ョ殑鐑害椤哄簭)
+	var posts []model.Post
+	if err := db.DB.Where("id IN ?", postIDs).Preload("User").Find(&posts).Error; err != nil {
+		return nil, err
+	}
+
+	//鎸塺edis杩斿洖鐨勯『搴忛噸鏂版帓鍒?	postMap := make(map[uint]model.Post)
+	for _, p := range posts {
+		postMap[p.ID] = p
+	}
+	orderd := make([]model.Post, 0, len(postIDs))
+	for _, id := range postIDs {
+		if p, ok := postMap[id]; ok {
+			orderd = append(orderd, p)
+		}
+	}
+	return orderd, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\service\like.go =====
+package service
+
+import (
+	"community/internal/db"
+	"community/internal/model"
+	myredis "community/internal/redis"
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/go-redis/redis/v8"
+	"gorm.io/gorm"
+)
+
+type LikeService struct{}
+
+// ToggleLike 鐐硅禐/鍙栨秷鐐硅禐
+// 杩斿洖鍊硷紙鏄惁宸茬偣璧烇紝error锛?func (s *LikeService) ToggleLike(ctx context.Context, userID, postID uint) (bool, error) {
+	var like model.Like
+	key := fmt.Sprintf("like:count:%d", postID)
+
+	//鏌ヨ鏄惁宸茬粡鐐硅禐
+	err := db.DB.Where("user_id = ? AND post_id = ?", userID, postID).First(&like).Error //杩欓噷鐢ㄥ埌浜嗚仈鍚堢储寮曪紝鍥犱负 WHERE 鏉′欢姝ｅソ鏄?user_id 鍜?post_id锛屼笖椤哄簭鍜岀储寮曞畾涔変竴鑷达紝鏁版嵁搴撲細鐩存帴璧扮储寮曟煡鎵撅紝澶嶆潅搴︿粠 O(n) 闄嶅埌 O(log n)
+	if err == nil {
+		//宸茬偣璧?-鍙栨秷鐐硅禐
+		if err := db.DB.Delete(&like).Error; err != nil { //鍒犻櫎涔嬪悗涓婚敭id涓嶄細鍥炲～
+			return false, err
+		}
+		if err := myredis.RDB.Decr(ctx, key).Err(); err != nil {
+			//redis鎿嶄綔澶辫触鍙褰曟棩蹇椾笉褰卞搷杩斿洖锛屽洜涓簃ysql鍙互纭繚鏁版嵁涓€鑷存€?			log.Printf("redis Decr 澶辫触:%v", err)
+		}
+		return false, nil //杩欓噷鐨刦alse鏄寚鎿嶄綔涔嬪悗鐐硅禐鐨勭姸鎬?	} else if errors.Is(err, gorm.ErrRecordNotFound) {
+		//鏈偣璧烇紝鍒涘缓鐐硅禐璁板綍
+		like = model.Like{
+			UserID: userID,
+			PostID: postID,
+		}
+		if err := db.DB.Create(&like).Error; err != nil {
+			return false, err
+		}
+		if err := myredis.RDB.Incr(ctx, key).Err(); err != nil {
+			log.Printf("redis Incr 澶辫触:%v", err)
+		}
+		return true, nil
+	} else {
+		return false, err
+	}
+
+}
+
+// GetLikeStatus 鏌ヨ鐢ㄦ埛鏄惁宸茬偣璧?func (s *LikeService) GetLikeStatus(userID, postID uint) (bool, error) {
+	var like model.Like
+	err := db.DB.Where("user_id = ? AND post_id = ?", userID, postID).First(&like).Error
+	if err == nil {
+		return true, nil
+	} else if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	return false, err
+}
+
+// 浠嶳edis鑾峰彇鐐硅禐鏁?func (s *LikeService) GetLikeCountWithCache(ctx context.Context, postID uint) (int64, error) {
+	key := fmt.Sprintf("like:count:%d", postID)
+
+	//鍏堟煡Redis
+	val, err := myredis.RDB.Get(ctx, key).Int64()
+	if err == nil {
+		return val, nil
+	}
+
+	//Redis娌″懡涓紝鍐嶆煡mysql
+	var count int64
+	if err := db.DB.Model(&model.Like{}).Where("post_id = ?", postID).Count(&count).Error; err != nil {
+		return 0, err
+	}
+
+	//鍐欏叆Redis
+	myredis.RDB.Set(ctx, key, count, 1*time.Hour)
+	return count, nil
+}
+
+// 灏哛edis鐐硅禐鏁板畾鏃跺悓姝ュ埌mysql
+func (s *LikeService) SyncLikeCountToMySQL(ctx context.Context) error {
+	var cursor uint64 //榛樿鍊兼槸0
+	var keys []string
+
+	//鐢╯can閬嶅巻鎵€鏈塴ike:count:*鐨刱ey
+	for {
+		var batch []string
+		var err error
+		batch, cursor, err = myredis.RDB.Scan(ctx, cursor, "like:count:*", 100).Result() //cursor鏄紑濮嬫壂鎻忕殑涓嬫爣锛屾瘡娆℃壂鎻?00鏄嚭浜庢€ц兘鑰冭檻
+		if err != nil {
+			return err
+		}
+		keys = append(keys, batch...)
+		if cursor == 0 {
+			break
+		}
+	}
+	if len(keys) == 0 {
+		log.Println("娌℃湁闇€瑕佸悓姝ョ殑鐐硅禐鏁?)
+		return nil
+	}
+
+	log.Printf("鎵惧埌%d涓渶瑕佸悓姝ョ殑鐐硅禐鏁?, len(keys))
+
+	//鎵归噺鑾峰彇Redis閲岄潰鐨勫€?	pipe := myredis.RDB.Pipeline()
+	cmds := make([]*redis.StringCmd, len(keys)) //redis.StringCmd:涓€涓粨鏋勪綋锛岄噷闈㈠瓨浜?GET 鍛戒护鐨勮繑鍥炲€煎拰閿欒淇℃伅;*redis.StringCmd:鎸囧悜杩欎釜缁撴瀯浣撶殑鎸囬拡锛岄伩鍏嶅鍒舵暟鎹?	for i, key := range keys {
+		cmds[i] = pipe.Get(ctx, key)
+	}
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) { //redis.Nil鏄痥ey涓嶅瓨鍦ㄧ殑涓€涓壒娈婇敊璇紝涓嶅瓨鍦ㄧ殑key璺宠繃灏辫浜?		return err
+	}
+
+	//瑙ｆ瀽keys閲岄潰鐨刾ost_id
+	for i, key := range keys {
+		var postID uint
+		fmt.Sscanf(key, "like:count:%d", postID)
+		val, err := cmds[i].Int64()
+		if err != nil {
+			log.Printf("鑾峰彇key %s 澶辫触锛?v", key, err)
+			continue
+		}
+
+		//鏇存柊mysql
+		if err := db.DB.Model(&model.Post{}).Where("id = ?", postID).Update("like_count", val).Error; err != nil {
+			log.Printf("鏇存柊甯栧瓙 %d 澶辫触: %v", postID, err)
+			continue
+		}
+		log.Printf("鍚屾鎴愬姛锛氬笘瀛?%d 鐐硅禐鏁?%d", postID, val)
+	}
+
+	return nil
+}
+
+===== C:\Users\asus\desktop\community\internal\service\post.go =====
+package service
+
+import (
+	"community/internal/db"
+	"community/internal/model"
+	myredis "community/internal/redis"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/go-redis/redis/v8"
+
+	"gorm.io/gorm"
+)
+
+type PostService struct{}
+
+// CreatePost 鍙戝竷甯栧瓙
+func (s *PostService) CreatePost(userID uint, title, content string) (*model.Post, error) {
+	post := model.Post{
+		UserID:  userID,
+		Title:   title,
+		Content: content,
+	}
+	if err := db.DB.Create(&post).Error; err != nil {
+		return nil, errors.New("鍙戝竷甯栧瓙澶辫触")
+	}
+	return &post, nil
+}
+
+// GetPostList 鑾峰彇甯栧瓙鍒楄〃锛堝垎椤碉級
+func (s *PostService) GetPostList(page, size int, keyword string) ([]model.Post, int64, error) {
+	posts := make([]model.Post, 0)
+	var total int64
+
+	query := db.DB.Model(&model.Post{})
+
+	if keyword != "" {
+		pattern := "%" + keyword + "%"
+		query = query.Where(
+			"(title LIKE ? OR content LIKE ?)",
+			pattern,
+			pattern,
+		)
+	}
+
+	//璁＄畻鎬绘暟
+	if err := query.Count(&total).Error; err != nil { //缁熻 posts 琛ㄩ噷鐨勬€昏褰曟暟锛屽苟瀛樺埌 total 鍙橀噺閲岋紝Model鏄寚瀹氭煡璇㈢殑琛紝Count(&total)鎵ц SELECT COUNT(*) FROM posts锛屾妸缁撴灉鍐欏叆 total
+		return nil, 0, err
+	}
+
+	//鍒嗛〉鏌ヨ,鎸夊垱寤烘椂闂村€掑簭锛岄鍔犺浇鐢ㄦ埛淇℃伅
+	offset := (page - 1) * size
+	if err := query.
+		Preload("User").                   //棰勫姞杞藉叧鑱旓細鎶婃瘡涓笘瀛愮殑 User 淇℃伅涔熸煡鍑烘潵锛屽瓨鍒?posts[i].User 閲?		Order("created_at DESC, id DESC"). //鎸?created_at 瀛楁闄嶅簭鎺掑垪锛堣秺鏂扮殑甯栧瓙鎺掕秺鍓嶏級
+		Offset(offset).                    //璺宠繃鍓?offset 鏉℃暟鎹?		Limit(size).                       //鍙彇 size 鏉℃暟鎹?		Find(&posts).Error; err != nil {   //鎵ц鏌ヨ锛岀粨鏋滃瓨鍏?posts 鍒囩墖
+		return nil, 0, err
+	}
+	return posts, total, nil
+}
+
+// 杈呭姪锛?GetPostByID 鑾峰彇甯栧瓙璇︽儏
+func (s *PostService) GetPostByID(ctx context.Context, id uint) (*model.Post, error) {
+	var post model.Post
+	if err := db.DB.Preload("User").WithContext(ctx).First(&post, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrPostNotFound
+		}
+		return nil, fmt.Errorf("鏌ヨ澶辫触锛?w", err)
+	}
+	return &post, nil
+}
+
+// 鑾峰彇甯栧瓙璇︽儏锛屽苟鐢ㄤ簰鏂ラ攣闃叉缂撳瓨鍑荤┛
+func (s *PostService) GetPostByIDWithLock(ctx context.Context, id uint) (*model.Post, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second) //缁欏嚱鏁板崟鐙姞涓€涓?绉掔殑鏃堕棿闄愬埗锛屼互闃茬敤鎴疯姹備竴鐩翠笉鍙栨秷锛屽鑷存棤鏈熼檺鎶㈤攣
+	defer cancel()
+	//鍏堟煡缂撳瓨
+	key := fmt.Sprintf("post:%d", id)
+	lockKey := key + ":lock"
+	var tokenBytes [16]byte                             //鍒涘缓涓€涓寘鍚?16 涓瓧鑺傜殑鏁扮粍,杩欐槸瑁呴殢鏈烘暟鐨勫鍣?	if _, err := rand.Read(tokenBytes[:]); err != nil { //鎶婇殢鏈哄瓧鑺傚～杩涙暟缁勩€俙tokenBytes[:]` 鏄妸鏁翠釜鏁扮粍杞崲鎴愬垏鐗囷紝渚涘嚱鏁板啓鍏?		return nil, fmt.Errorf("鐢熸垚閿佹爣璇嗗け璐ワ細%w", err)
+	}
+	lockToken := hex.EncodeToString(tokenBytes[:]) //鎶婅繖浜涘瓧鑺傝浆鎹㈡垚鏂逛究淇濆瓨鍜屾煡鐪嬬殑鍗佸叚杩涘埗瀛楃涓层€備竴涓瓧鑺傚彉鎴愪袱涓瓧绗︼紝鎵€浠?16 瀛楄妭浼氬彉鎴?32 涓瓧绗?	const unlockScript = `
+	if redis.call("GET", KEYS[1]) == ARGV[1] then
+		return redis.call("DEL", KEYS[1])
+	end
+	return 0
+	`
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, ctx.Err()
+		}
+		val, err := myredis.RDB.Get(ctx, key).Result()
+		if err == nil {
+			var post model.Post
+			if err := json.Unmarshal([]byte(val), &post); err != nil {
+				return nil, fmt.Errorf("json瑙ｆ瀽閿欒锛?w", err)
+			}
+			return &post, nil
+		} else if !errors.Is(err, redis.Nil) { //redis鏈嶅姟涓嶅彲鐢紝閫氬父get鍜宻etnx閮戒細鍑洪敊锛屾墍浠ヤ笉鍐嶉檷绾ф煡mysql锛孯edis鍑洪敊鐩存帴杩斿洖
+			return nil, fmt.Errorf("Redis鏈嶅姟涓嶅彲鐢細%w", err)
+		}
+
+		//浜掓枼閿侊紝鍚屼竴涓猭ey鍙涓€涓姹傛煡mysql锛岄槻姝㈠ぇ閲忚姹備娇鏁版嵁搴撳穿婧?		ok, err := myredis.RDB.SetNX(ctx, lockKey, lockToken, 10*time.Second).Result() //SetNx鐨勪綔鐢ㄦ槸鍙湁key涓嶅瓨鍦ㄦ椂鎵嶈缃?		//Result()锛氭墽琛?Redis 鍛戒护锛屽苟杩斿洖涓や釜鍊笺€?.ok锛歜ool 绫诲瀷銆倀rue 琛ㄧず鈥滆繖涓攣涔嬪墠涓嶅瓨鍦紝鎴戞垚鍔熸妸閿佽缃繘鍘讳簡锛屾垜鎶㈠埌閿佷簡鈥濓紱false 琛ㄧず鈥滈攣宸茬粡琚埆浜哄崰鐫€锛屾垜娌℃姠鍒扳€濄€?		if err != nil {
+			return nil, fmt.Errorf("Redis鏈嶅姟涓嶅彲鐢細%w", err)
+		}
+		if ok {
+			defer func() {
+				unlockCtx, cancel := context.WithTimeout( //閲婃斁閿佹槸鏀跺熬宸ヤ綔锛屽嵆浣跨敤鎴风殑璇锋眰宸插彇娑堬紝浠嶉渶瑕侀噴鏀鹃攣
+					context.Background(), time.Second,
+				)
+				defer cancel()
+
+				if err := myredis.RDB.Eval(
+					unlockCtx,
+					unlockScript,
+					[]string{lockKey},
+					lockToken,
+				).Err(); err != nil {
+					log.Printf("閲婃斁甯栧瓙缂撳瓨閿佸け璐ワ紝post_id=%d锛?v", id, err)
+				}
+			}()
+			//鑾峰彇閿佹垚鍔熶箣鍚庡啀鏌ヤ竴娆＄紦瀛?			val, err := myredis.RDB.Get(ctx, key).Result()
+			if err == nil {
+				var post model.Post
+				if err := json.Unmarshal([]byte(val), &post); err != nil {
+					return nil, fmt.Errorf("json瑙ｆ瀽閿欒锛?w", err)
+				}
+				return &post, nil
+			} else if !errors.Is(err, redis.Nil) { //redis鏈嶅姟涓嶅彲鐢紝閫氬父get鍜宻etnx閮戒細鍑洪敊锛屾墍浠ヤ笉鍐嶉檷绾ф煡mysql锛孯edis鍑洪敊鐩存帴杩斿洖
+				return nil, fmt.Errorf("Redis鏈嶅姟涓嶅彲鐢細%w", err)
+			}
+			//鑾峰彇閿佹垚鍔燂紝鏌ysql
+			post, err := s.GetPostByID(ctx, id)
+			if err != nil {
+				return nil, fmt.Errorf("mysql鏌ヨ澶辫触锛?w", err)
+			}
+			//鍐欏叆缂撳瓨
+			data, err := json.Marshal(post)
+			if err != nil {
+				log.Printf("甯栧瓙%d搴忓垪鍖栧け璐ワ細%v", id, err)
+				return post, nil
+			}
+			if err := myredis.RDB.Set(ctx, key, data, 5*time.Minute).Err(); err != nil {
+				log.Printf("甯栧瓙%d缂撳瓨鍥炲～澶辫触锛?v", id, err)
+			}
+			return post, nil
+		}
+
+		//鑾峰彇閿佸け璐ワ紝绛?0ms鍚庡惊鐜噸璇?		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(10 * time.Millisecond): //绛?0ms鍚庤蛋鍒拌繖閲?		}
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\service\user.go =====
+package service
+
+import (
+	"community/internal/db"
+	"community/internal/model"
+	"community/internal/utils"
+	"errors"
+	"fmt"
+
+	mysqlDriver "github.com/go-sql-driver/mysql"
+
+	"gorm.io/gorm"
+)
+
+type UserService struct{}
+
+// Register娉ㄥ唽鏂扮敤鎴?func (s *UserService) Register(username, password string) (*model.User, error) {
+	//妫€鏌ョ敤鎴锋槸鍚﹀瓨鍦?	var existingUser model.User
+	if err := db.DB.First(&existingUser, "username=?", username).Error; err == nil { //鏌ヨ鎴愬姛鍒檈rr涓虹┖
+		//existingUser鏄疷ser绫诲瀷锛屾墍浠ユ暟鎹簱鏌sers琛紝骞朵笖鎶婃煡鍒扮殑鏁版嵁濉湪&existingUser瀵瑰簲鐨勫湴鍧€鍐?		return nil, fmt.Errorf("娉ㄥ唽澶辫触锛?w", ErrUsernameConflict)
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) { //鏈夊叾浠栭敊璇紝浣嗕笉鏄褰曚笉瀛樺湪鐨勯棶棰?		return nil, fmt.Errorf("鏁版嵁搴撴煡璇㈠け璐ワ細%w", err)
+	}
+	//鍔犲瘑瀵嗙爜
+	hashedPassword, err := utils.HashPassword(password)
+	if err != nil {
+		return nil, fmt.Errorf("瀵嗙爜鍝堝笇澶辫触锛?w", err)
+	}
+	//鍒涘缓鐢ㄦ埛
+	user := model.User{
+		Username: username,
+		Password: hashedPassword,
+	}
+	if err := db.DB.Create(&user).Error; err != nil { //杩欓噷鍋氫簡涓や欢浜嬶紝鍦ㄦ暟鎹簱涓垱寤轰竴鏉℃柊鏁版嵁锛屽苟涓攊d浼氳嚜澧炶祴鍊肩粰user
+		var mysqlErr *mysqlDriver.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+			return nil, fmt.Errorf("娉ㄥ唽澶辫触锛?w", ErrUsernameConflict)
+		}
+		return nil, fmt.Errorf("鏁版嵁搴撳鍔犵敤鎴蜂俊鎭け璐ワ細%w", err)
+	}
+
+	return &user, nil //浼犳寚閽堟槸涓轰簡闃叉鍊肩粨鏋勪綋杩囧ぇ锛岃繑鍥炴晥鐜囨洿楂?}
+
+// login鐢ㄦ埛鐧婚檰
+func (s *UserService) Login(username, password string) (*model.User, error) {
+	var user model.User
+	//鏌ヨ鐢ㄦ埛
+	if err := db.DB.Where("username = ?", username).First(&user).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("鐧诲綍澶辫触锛?w", ErrInvalidCredentials) //涓ょ閿欒娣峰悎鎻忚堪锛岄槻姝㈡敾鍑昏€呯煡閬撶敤鎴峰悕瀛樺湪鍚庡畾鍚戠垎鐮?		}
+		return nil, fmt.Errorf("鏁版嵁搴撴煡璇㈠け璐ワ細%w", err)
+	}
+
+	//楠岃瘉瀵嗙爜
+	if !utils.CheckPassword(password, user.Password) {
+		return nil, fmt.Errorf("鐧诲綍澶辫触锛?w", ErrInvalidCredentials)
+	}
+	return &user, nil
+}
+
+===== C:\Users\asus\desktop\community\internal\utils\bcrypt.go =====
+package utils
+
+import (
+	"golang.org/x/crypto/bcrypt" //go瀹樻柟鐨勫瘑鐮佸姞瀵嗗簱锛岃嚜甯︾洂鍊硷紝鍝堝笇鎴愭湰鍙皟鏁达紝鎶楁毚鍔涚牬瑙ｈ兘鍔涘己
+)
+
+// HashPassword鍔犲瘑瀵嗙爜
+func HashPassword(password string) (string, error) {
+	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost) //bcrypt.DefaultCost鏄竴涓父閲忥紝鍊间负10锛岃〃绀哄搱甯岀殑璁＄畻鎴愭湰锛堝瘑鐮佸搱甯?^cost娆★級锛屽彲浠ヨ嚜宸卞畾涔夛紝鐢ㄦ暟瀛楁浛鎹㈡帀杩欎釜甯搁噺
+	//[]byte(password)鏄被鍨嬭浆鎹紝灏嗛噷闈㈢殑瀛楃涓茶浆鎹负瀛楄妭鍒囩墖绫诲瀷
+	//bcrypt.GenerateFromPassword鏄姞瀵嗗瘑鐮佺殑鍑芥暟锛岃嚜甯︾洂鍊硷紝鐩愬€兼槸闅忔満鐨勪絾璋冪敤涓€娆★紝涓嶇鍙嶅鍝堝笇澶氬皯娆￠兘鐢ㄧ殑鍚屼竴涓洂鍊硷紝鍝堝笇娆℃暟鍙堢浜屼釜鍙傛暟鍐冲畾锛屽弬鏁板€艰秺澶э紝鍝堝笇鎴愭湰瓒婇珮锛岀敤鎴风绛夊緟鏃堕棿澧炲姞寰箮鍏跺井锛屼絾鏄敾鍑昏€呬笂浜挎鐨勬毚鍔涚牬瑙ｇ殑鎴愭湰浼氬憟鎸囨暟绾у闀?
+	return string(bytes), err
+}
+
+// CheckPassword楠岃瘉瀵嗙爜
+func CheckPassword(password, hash string) bool {
+	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) //鐢ㄥ搱甯屽€奸噷闈㈡槑鏂囩殑鐩愬€艰绠楃敤鎴疯緭鍏ュ瘑鐮侊紝楠岃瘉鍝堝笇鍚庝笌缁欏畾鐨勫瓧绗︿覆鏄惁鐩哥瓑锛岀浉绛夊垯瀵嗙爜杈撳叆姝ｇ‘锛屽彧鐢ㄥ皾璇曚竴娆★紝鑰屾敾鍑昏€呴渶瑕佸皾璇曚笂浜挎
+	return err == nil
+}
+
+===== C:\Users\asus\desktop\community\internal\utils\jwe_test.go =====
+package utils
+
+import (
+	"community/internal/config"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func TestParseToken(t *testing.T) {
+	const secret = "unit-test-only-key-0123456789abcdef"
+	const wrongSecret = "other-test-only-key-fedcba9876543210"
+
+	// 涓存椂鏇挎崲閰嶇疆锛屾祴璇曠粨鏉熷悗鎭㈠銆備笉瑕佷娇鐢?t.Parallel()銆?
+	oldConfig := config.Cfg
+	config.Cfg = &config.AppConfig{JWTSecret: secret}
+	t.Cleanup(func() {
+		config.Cfg = oldConfig
+	})
+
+	tests := []struct {
+		name       string
+		method     jwt.SigningMethod
+		signingKey string
+		userID     uint
+		expiration string
+		wantErr    bool
+	}{
+		{"valid", jwt.SigningMethodHS256, secret, 1, "future", false},
+		{"expired", jwt.SigningMethodHS256, secret, 1, "past", true},
+		{"missing_exp", jwt.SigningMethodHS256, secret, 1, "missing", true},
+		{"zero_user_id", jwt.SigningMethodHS256, secret, 0, "future", true},
+		{"wrong_algorithm_HS512", jwt.SigningMethodHS512, secret, 1, "future", true},
+		{"wrong_signing_key", jwt.SigningMethodHS256, wrongSecret, 1, "future", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			claims := Claims{UserID: tt.userID}
+
+			switch tt.expiration {
+			case "future":
+				claims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(time.Hour))
+			case "past":
+				claims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-time.Hour))
+			case "missing":
+				claims.ExpiresAt = nil
+			default:
+				t.Fatalf("娴嬭瘯鐢ㄤ緥鐨?expiration 閰嶇疆閿欒锛?q", tt.expiration)
+			}
+
+			token := jwt.NewWithClaims(tt.method, claims)
+			tokenString, err := token.SignedString([]byte(tt.signingKey))
+			if err != nil {
+				t.Fatalf("鏋勯€犳祴璇曞嚟璇佸け璐ワ細%v", err)
+			}
+
+			got, err := ParseToken(tokenString)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("搴旀嫆缁濇鍑瘉锛屽疄闄?err=nil锛宑laims=%+v", got)
+				}
+				if got != nil {
+					t.Fatalf("瑙ｆ瀽澶辫触鏃跺簲杩斿洖 nil claims锛屽疄闄咃細%+v", got)
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("鍚堟硶鍑瘉搴旇В鏋愭垚鍔燂紝瀹為檯閿欒锛?v", err)
+			}
+			if got == nil || got.UserID != tt.userID {
+				t.Fatalf(
+					"瑙ｆ瀽韬唤涓嶆纭紝鏈熸湜 user_id=%d锛屽疄闄咃細%+v",
+					tt.userID,
+					got,
+				)
+			}
+		})
+	}
+}
+
+===== C:\Users\asus\desktop\community\internal\utils\jwt.go =====
+package utils
+
+import (
+	"community/internal/config"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+type Claims struct {
+	UserID               uint `json:"user_id"`
+	jwt.RegisteredClaims      //锛堝尶鍚嶅瓧娈碉級涓€涓粨鏋勪綋锛岄噷闈㈠寘鍚鍙戞椂闂达紝杩囨湡鏃堕棿锛岀鍙戜汉,杩欎釜鍖垮悕瀛楁鐨勫悕瀛楀彨RegisteredClaims锛屽尶鍚嶅瓧娈电殑濂藉灏辨槸鍙互鐩存帴claims.ExpiresAt鑰屼笉鏄瘡娆￠兘寰梒laims.RegisteredClaims.ExpiresAt
+}
+
+// 鐢熸垚jwt
+func GenerateToken(userID uint) (string, error) {
+	claims := Claims{
+		UserID: userID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)), //杩囨湡鏃堕棿锛宩wt.NewNumericDate()鎶奊o鐨則ime.Time绫诲瀷杞崲鎴怞WT 鏍囧噯瑕佹眰鏃堕棿鐨?NumericDate 鏍煎紡
+			IssuedAt:  jwt.NewNumericDate(time.Now()),                     //绛惧彂鏃堕棿
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims) //jwt.SigningMethodES256鏄竴涓父鏁帮紝鎸囧畾瑕佺敓鎴愮殑绛惧悕鎵€鐢ㄧ殑绠楁硶锛岀敤鏉ラ槻姝eader銆丳ayload琚鏀癸紝纭繚jwt鐨勫畬鏁存€?	//jwt.NewWithClaims鎶婅鏀捐繘JWT鐨勬暟鎹紙claims锛夊拰绛惧悕绠楁硶锛圫igningMethodHS256锛夋墦鍖呭湪涓€璧凤紝鐢熸垚涓€涓€滃緟绛惧悕鈥濈殑 token 瀵硅薄锛岀浉褰撲簬濉敮绁ㄥ唴瀹?	return token.SignedString([]byte(config.Cfg.JWTSecret)) //鍏堢敤鎸囧畾鐨勫瘑閽ワ紙JWTSecret锛夊鍓嶉潰鎵撳寘濂界殑鍐呭杩涜绛惧悕锛岀劧鍚庢妸 Header銆丳ayload銆丼ignature 涓夐儴鍒嗙敤 . 杩炴帴鎴愪竴涓瓧绗︿覆
+}
+
+// 瑙ｆ瀽jwt
+func ParseToken(tokenstring string) (*Claims, error) {
+	token, err := jwt.ParseWithClaims(tokenstring, &Claims{}, func(token *jwt.Token) (interface{}, error) {
+		secret := []byte(config.Cfg.JWTSecret)
+		if config.Cfg.JWTSecret == "default-secret" {
+			return nil, fmt.Errorf("瀵嗛挜涓嶅簲璇ヤ娇鐢ㄩ粯璁ゅ€?)
+		}
+		return secret, nil
+	},
+		jwt.WithValidMethods([]string{"HS256"}),
+		jwt.WithExpirationRequired(),
+	)
+	//璇ュ嚱鏁帮細1.鎶?JWT 瀛楃涓插垏鎴愪笁娈碉細header銆乸ayload銆乻ignature锛屽垎鍒仛 base64 瑙ｇ爜銆?.鎶?payload 鐨?JSON 濉繘 &Claims{}銆傝繖灏辨槸涓轰粈涔堢浜屼釜鍙傛暟瑕佷紶涓€涓寚閽堬細濉暟鎹渶瑕佽兘鏀瑰埌閭ｄ釜缁撴瀯浣撱€?.璋冪敤 keyFunc 鎷垮埌瀵嗛挜锛岄獙璇佺鍚嶃€傜鍚嶄笉瀵筆arseWithClaims灏辫繑鍥?error銆?.杩斿洖涓€涓?*jwt.Token锛岄噷闈㈣鐫€瑙ｆ瀽鍚庣殑 header銆乧laims銆佺鍚嶇瓑淇℃伅銆?	//杩欎釜keyfunc鍑芥暟浣滅敤灏辨槸杩斿洖楠岃瘉绛惧悕闇€瑕佺殑瀵嗛挜锛屼緵ParseWithClaims浣滈獙璇佷娇鐢紝褰撴湁澶氫釜瀵嗛挜鐨勬椂鍊欒繖涓嚱鏁拌繕鍙互閫氳繃浼犲叆鐨則oken閲岄潰鐨刪eader瀛楁鍐呭閫夋嫨瀵嗛挜
+	if err != nil { //濡傛灉瀵嗛挜涓嶅 jwt.ParseWithClaims杩欎釜鍑芥暟灏变細鎶ラ敊
+		return nil, err
+	}
+	claims, ok := token.Claims.(*Claims)
+	if !ok || !token.Valid { //token.Claims.(*Claims)鏄被鍨嬫柇瑷€锛岃娉曟牸寮忎负锛氭帴鍙ｅ彉閲?(鍏蜂綋绫诲瀷)锛屽皢鎺ュ彛绫诲瀷杞崲涓哄叿浣撶被鍨嬶紝妫€楠宼oken.Claims杩欎釜鎺ュ彛鏄惁涓?Claims绫诲瀷锛屾槸鍒欏皢鏁版嵁濉叆缁撴瀯浣擄紝涓攐k涓簍rue锛宼oken.Claims鏄痶oken閲岄潰鐨勪竴涓瓧娈碉紝瀹冩槸涓€涓疄鐜颁簡valid鐨勬帴鍙ｃ€備綘浼犺繘鍘荤殑 &Claims{} 浼氳濉弧鍚庤祴鍊肩粰杩欎釜鎺ュ彛銆?		//valid鏄垽鏂繖涓猼oken鏄惁杩樻湁鏁堢殑鏂规硶
+		return nil, errors.New("invalid token claims")
+	}
+	if claims.UserID <= 0 {
+		return nil, errors.New("token 涓殑鐢ㄦ埛 ID 鏃犳晥")
+	}
+	return claims, nil
+}
+

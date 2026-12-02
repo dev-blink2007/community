@@ -27,6 +27,7 @@ func (uc *UserController) Register(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数不合格:" + err.Error()})
+		return
 	}
 	password, err := ValidatePassword(req.Password)
 	if err != nil {
@@ -73,6 +74,7 @@ func (uc *UserController) Login(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数不合格:" + err.Error()})
+		return
 	}
 	password, err := ValidatePassword(req.Password)
 	if err != nil {
