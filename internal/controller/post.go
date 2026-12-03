@@ -40,7 +40,7 @@ func (pc *PostController) CreatePost(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数不合格:" + err.Error()})
 		return
 	}
-	title, err := ValidateText(req.Title, 200, true)
+	title, err := ValidateText(req.Title, 200, false)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "标题:" + err.Error()})
 		return
