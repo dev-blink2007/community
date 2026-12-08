@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"community/internal/model"
 	"community/internal/service"
 	"fmt"
 	"net/http"
@@ -15,6 +16,17 @@ import (
 
 type PostController struct {
 	postService service.PostService
+}
+
+// PostDetailResponse 帖子详情响应；点赞数量通过独立接口查询。
+type PostDetailResponse struct {
+	ID        uint       `json:"id"`
+	UserID    uint       `json:"user_id"`
+	Title     string     `json:"title"`
+	Content   string     `json:"content"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	User      model.User `json:"user"`
 }
 
 // CreatePost 发布帖子（需要登陆）
@@ -115,8 +127,18 @@ func (pc *PostController) GetPostDetail(c *gin.Context) {
 		return
 	} //把帖子不存在和查询失败的错误分开
 
+	response := PostDetailResponse{
+		ID:        post.ID,
+		UserID:    post.UserID,
+		Title:     post.Title,
+		Content:   post.Content,
+		CreatedAt: post.CreatedAt,
+		UpdatedAt: post.UpdatedAt,
+		User:      post.User,
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"data": post,
+		"data": response,
 	})
 }
 

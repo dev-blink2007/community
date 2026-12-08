@@ -67,7 +67,8 @@ func main() {
 		//后续需要的登陆接口都在这里
 		authorized.POST("/posts", postController.CreatePost)
 		authorized.POST("/comments", commentController.CreateComment)
-		authorized.POST("/posts/:post_id/like", likeController.ToggleLike)
+		authorized.POST("/posts/:post_id/like", likeController.Like)
+		authorized.POST("/posts/:post_id/unlike", likeController.Unlike)
 		authorized.GET("/users/:user_id/followings", followController.GetFollowings)
 		authorized.GET("/users/:user_id/followers", followController.GetFollowers)
 		authorized.POST("/users/:user_id/follow", followController.ToggleFollow)
@@ -83,19 +84,6 @@ func main() {
 		})
 
 	}
-
-	//定时同步：将点赞数从Redis同步到mysql
-	likeService := &service.LikeService{}
-	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-		for range ticker.C {
-			ctx := context.Background()
-			if err := likeService.SyncLikeCountToMySQL(ctx); err != nil {
-				log.Println("点赞同步失败", err)
-			}
-		}
-	}()
 
 	//添加后台goroutinue定期刷新热榜
 	go func() { //匿名函数
